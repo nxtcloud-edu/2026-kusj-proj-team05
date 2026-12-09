@@ -4,6 +4,7 @@ import json
 import os
 import time
 from pathlib import Path
+from urllib.parse import unquote
 
 import numpy as np
 import requests
@@ -18,6 +19,8 @@ PHOTO_URL = "https://www.assembly.go.kr/static/portal/img/openassm/{}.jpg"
 HEADERS = {"User-Agent": "Mozilla/5.0"}
 WIKI_HEADERS = {"User-Agent": "politician-lookalike/1.0 (educational project)"}
 WIKIDATA_URL = "https://query.wikidata.org/sparql"
+COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+THUMB_WIDTH = 500
 WIKIDATA_QUERY = """
 SELECT ?p ?name ?img (MAX(?termNo) AS ?last) (SAMPLE(?partyName) AS ?party) WHERE {
   ?p p:P39 ?st ; wdt:P18 ?img .
@@ -61,7 +64,7 @@ def fetch_members(api_key):
     ]
 
 
-def fetch_wikidata(min_term):
+def fetch_wikidata(min_term, refresh):
     for attempt in range(5):
         res = requests.post(
             WIKIDATA_URL,
@@ -91,12 +94,53 @@ def fetch_wikidata(min_term):
                 "name": b["name"]["value"],
                 "party": b.get("party", {}).get("value", ""),
                 "district": f"제{term}대 국회의원" if term else "국회의원",
-                "source": b["img"]["value"].replace("http://", "https://") + "?width=400",
+                "file": unquote(b["img"]["value"].rsplit("/", 1)[1]),
                 "wiki": True,
             }
         )
     print(f"위키데이터 {len(people)}명")
-    return people
+    resolve_thumbs(people, refresh)
+    return [p for p in people if p.get("source")]
+
+
+def resolve_thumbs(people, refresh):
+    pending = [p for p in people if refresh or not (PHOTO_DIR / f"{p['id']}.jpg").exists()]
+    pending_ids = {p["id"] for p in pending}
+    for p in people:
+        p["source"] = "" if p["id"] in pending_ids else "cached"
+    by_title = {}
+    for p in pending:
+        by_title.setdefault("File:" + p["file"].replace("_", " "), []).append(p)
+    titles = list(by_title)
+    for i in range(0, len(titles), 50):
+        batch = titles[i : i + 50]
+        res = requests.get(
+            COMMONS_API,
+            params={
+                "action": "query",
+                "titles": "|".join(batch),
+                "prop": "imageinfo",
+                "iiprop": "url",
+                "iiurlwidth": THUMB_WIDTH,
+                "format": "json",
+                "formatversion": 2,
+            },
+            headers=WIKI_HEADERS,
+            timeout=60,
+        )
+        res.raise_for_status()
+        body = res.json()["query"]
+        alias = {n["to"]: n["from"] for n in body.get("normalized", [])}
+        for page in body.get("pages", []):
+            info = page.get("imageinfo")
+            if not info:
+                continue
+            url = info[0].get("thumburl") or info[0].get("url")
+            for person in by_title.get(alias.get(page["title"], page["title"]), []):
+                person["source"] = url
+        print(f"\r사진 주소 확인 {min(i + 50, len(titles))}/{len(titles)}", end="", flush=True)
+    if titles:
+        print()
 
 
 def read_csv(path):
@@ -125,15 +169,15 @@ def load_photo(person, refresh):
     src = person["source"]
     if src.startswith("http"):
         headers = WIKI_HEADERS if person.get("wiki") else HEADERS
-        for attempt in range(4):
+        for attempt in range(6):
             res = requests.get(src, headers=headers, timeout=30)
             if res.status_code != 429:
                 break
-            time.sleep(2 * (attempt + 1))
+            time.sleep(int(res.headers.get("Retry-After", "0") or 0) or 3 * (attempt + 1))
         if res.status_code != 200 or not res.headers.get("content-type", "").startswith("image"):
             return None
         data = res.content
-        time.sleep(0.2 if person.get("wiki") else 0.05)
+        time.sleep(0.1)
     else:
         p = Path(src)
         if not p.is_absolute():
@@ -164,7 +208,7 @@ def main():
             raise SystemExit("국회 API 키가 필요합니다: --api-key 또는 ASSEMBLY_API_KEY")
         people += fetch_members(args.api_key)
     elif source == "wikidata":
-        people += fetch_wikidata(args.min_term)
+        people += fetch_wikidata(args.min_term, args.refresh)
     for path in args.csv:
         people += read_csv(path)
 
