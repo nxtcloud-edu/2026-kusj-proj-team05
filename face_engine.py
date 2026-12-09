@@ -45,6 +45,11 @@ class FaceEngine:
 
     def detect(self, img):
         h, w = img.shape[:2]
+        scale = 1.0
+        if max(h, w) > 1280:
+            scale = 1280 / max(h, w)
+            img = cv2.resize(img, (int(w * scale), int(h * scale)))
+            h, w = img.shape[:2]
         self.detector.setInputSize((w, h))
         _, faces = self.detector.detect(img)
         if faces is None or len(faces) == 0:
