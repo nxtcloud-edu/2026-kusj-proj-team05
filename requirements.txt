@@ -3,3 +3,4 @@ uvicorn[standard]
 opencv-python>=4.8
 numpy
 requests
+torch
