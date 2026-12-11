@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>닮은꼴 정치인 찾기 - 모델 학습</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>모델 학습</h1>
+    <a href="/">← 메인으로</a>
+  </header>
+  <main>
+    <section class="panel hidden" id="login">
+      <h2>관리자 비밀번호</h2>
+      <div class="row">
+        <input type="password" id="pw" placeholder="ADMIN_PASSWORD">
+        <button id="loginBtn">확인</button>
+      </div>
+      <div class="msg" id="loginMsg"></div>
+    </section>
+
+    <div class="layout hidden" id="app">
+      <section class="panel">
+        <h2>학습 데이터 추가</h2>
+        <div class="stage">
+          <video id="video" playsinline muted></video>
+          <div class="count hidden" id="count"></div>
+        </div>
+        <div class="row">
+          <button id="shoot">5장 연속 촬영</button>
+          <button id="one" class="secondary">1장 촬영</button>
+          <label><input type="file" id="file" accept="image/*" multiple class="hidden"><span style="cursor:pointer;text-decoration:underline;font-size:14px">사진 파일 추가</span></label>
+          <button id="clear" class="secondary">비우기</button>
+        </div>
+        <div class="thumbs" id="thumbs"></div>
+        <div class="row">
+          <input id="name" placeholder="데이터 이름" style="flex:1;min-width:160px">
+        </div>
+        <div class="row">
+          <div class="picker">
+            <input id="search" placeholder="라벨 정치인 검색 (이름/정당)" autocomplete="off">
+            <div class="options hidden" id="options"></div>
+          </div>
+        </div>
+        <div class="row">
+          <span class="chosen" id="chosen">선택된 라벨 없음</span>
+        </div>
+        <div class="row">
+          <button id="save">추가</button>
+          <button id="test" class="secondary">현재 모델로 확인</button>
+        </div>
+        <div class="msg" id="msg"></div>
+      </section>
+
+      <div style="display:grid;gap:24px;align-content:start">
+        <section class="panel">
+          <h2>모델 학습</h2>
+          <div class="sub" id="modelInfo" style="font-size:14px;color:#5b6170"></div>
+          <div class="row">
+            <button id="train">학습 시작</button>
+            <span class="msg" id="trainMsg" style="margin:0"></span>
+          </div>
+          <pre id="trainLog" class="hidden" style="margin-top:12px;max-height:220px;overflow:auto;background:#0d0f12;color:#cfd4dc;padding:10px;border-radius:8px;font-size:12px;white-space:pre-wrap"></pre>
+        </section>
+        <section class="panel">
+          <h2>학습 데이터</h2>
+          <div class="list" id="list"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <script type="module">
+    import { startCamera, capture, fileToDataURL, sleep, api, escapeHTML } from "/static/camera.js";
+
+    const $ = (id) => document.getElementById(id);
+    const state = { password: sessionStorage.getItem("adminPw") || "", shots: [], label: null, relabel: null };
+    const msg = (text, error = false) => { $("msg").textContent = text; $("msg").classList.toggle("error", error); };
+    const call = (path, opts = {}) => api(path, { ...opts, password: state.password });
+
+    async function enter() {
+      try {
+        await call("/api/admin/check");
+      } catch (e) {
+        $("login").classList.remove("hidden");
+        $("app").classList.add("hidden");
+        $("loginMsg").textContent = state.password ? e.message : "";
+        $("loginMsg").classList.add("error");
+        return;
+      }
+      $("login").classList.add("hidden");
+      $("app").classList.remove("hidden");
+      startCamera($("video")).catch(() => msg("카메라를 사용할 수 없습니다. 사진 파일을 추가하세요.", true));
+      loadList();
+      pollTrain();
+    }
+
+    $("loginBtn").onclick = () => {
+      state.password = $("pw").value;
+      sessionStorage.setItem("adminPw", state.password);
+      enter();
+    };
+    $("pw").onkeydown = (e) => e.key === "Enter" && $("loginBtn").click();
+
+    function renderThumbs() {
+      $("thumbs").innerHTML = state.shots
+        .map((s, i) => `<img src="${s.data}" data-i="${i}" title="클릭하면 삭제" style="${s.mirrored ? "" : "transform:none"}">`)
+        .join("");
+    }
+    $("thumbs").onclick = (e) => {
+      const i = e.target.dataset.i;
+      if (i === undefined) return;
+      state.shots.splice(Number(i), 1);
+      renderThumbs();
+    };
+
+    async function shoot(n) {
+      const video = $("video");
+      if (!video.srcObject) return msg("카메라가 없습니다.", true);
+      $("count").classList.remove("hidden");
+      for (const c of [3, 2, 1]) { $("count").textContent = c; await sleep(600); }
+      for (let i = 0; i < n; i++) {
+        $("count").textContent = `${i + 1}/${n}`;
+        state.shots.push({ data: capture(video), mirrored: true });
+        renderThumbs();
+        await sleep(450);
+      }
+      $("count").classList.add("hidden");
+      msg(n > 1 ? "고개를 조금씩 돌리면서 찍으면 인식이 더 정확해집니다." : "");
+    }
+    $("shoot").onclick = () => shoot(5);
+    $("one").onclick = () => shoot(1);
+    $("clear").onclick = () => { state.shots = []; renderThumbs(); };
+    $("file").onchange = async (e) => {
+      for (const f of e.target.files) state.shots.push({ data: await fileToDataURL(f), mirrored: false });
+      e.target.value = "";
+      renderThumbs();
+    };
+
+    let searchTimer;
+    $("search").oninput = () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(async () => {
+        const q = $("search").value.trim();
+        const items = await api(`/api/politicians?q=${encodeURIComponent(q)}`);
+        $("options").innerHTML = items.length
+          ? items.map((p) => `<div data-id="${escapeHTML(p.id)}" data-name="${escapeHTML(p.name)}">${escapeHTML(p.name)} <span style="color:#7a8090">${escapeHTML(p.party)} · ${escapeHTML(p.district)}</span></div>`).join("")
+          : '<div style="color:#7a8090;cursor:default">결과 없음</div>';
+        $("options").classList.remove("hidden");
+      }, 150);
+    };
+    $("search").onfocus = () => $("search").oninput();
+    document.addEventListener("click", (e) => { if (!e.target.closest(".picker")) $("options").classList.add("hidden"); });
+    $("options").onclick = async (e) => {
+      const el = e.target.closest("[data-id]");
+      if (!el) return;
+      $("options").classList.add("hidden");
+      $("search").value = "";
+      if (state.relabel) {
+        const gid = state.relabel;
+        state.relabel = null;
+        try {
+          await call(`/api/admin/groups/${gid}`, { method: "PATCH", body: { label: el.dataset.id } });
+          msg(`라벨을 ${el.dataset.name}(으)로 변경했습니다. 다시 학습해야 반영됩니다.`);
+          loadList();
+        } catch (err) { msg(err.message, true); }
+        $("chosen").textContent = state.label ? `라벨: ${state.label.name}` : "선택된 라벨 없음";
+        return;
+      }
+      state.label = { id: el.dataset.id, name: el.dataset.name };
+      $("chosen").textContent = `라벨: ${state.label.name}`;
+    };
+
+    $("save").onclick = async () => {
+      if (!state.shots.length) return msg("사진을 먼저 찍거나 추가하세요.", true);
+      if (!state.label) return msg("라벨 정치인을 선택하세요.", true);
+      $("save").disabled = true;
+      msg("추가 중...");
+      try {
+        const o = await call("/api/admin/groups", {
+          method: "POST",
+          body: { name: $("name").value, label: state.label.id, images: state.shots.map((s) => s.data) },
+        });
+        msg(`${o.name} (${o.politician.name}) 학습 데이터 추가, 사진 ${o.samples}장. 학습을 시작해야 반영됩니다.`);
+        state.shots = [];
+        renderThumbs();
+        $("name").value = "";
+        loadList();
+      } catch (e) {
+        msg(e.message, true);
+      } finally {
+        $("save").disabled = false;
+      }
+    };
+
+    $("test").onclick = async () => {
+      const video = $("video");
+      if (!video.srcObject) return msg("카메라가 없습니다.", true);
+      try {
+        const { results } = await api("/api/match", { method: "POST", body: { image: capture(video) } });
+        msg(`현재 모델 결과: ${results.map((r) => `${r.name} ${r.score}%`).join(", ")}`);
+      } catch (e) { msg(e.message, true); }
+    };
+
+    async function loadList() {
+      const items = await call("/api/admin/groups");
+      $("list").innerHTML = items.length ? items.map((o) => `
+        <div class="item">
+          <img src="${escapeHTML(o.politician?.photo || "")}" alt="">
+          <div>
+            <div style="font-weight:700">${escapeHTML(o.name)}</div>
+            <div class="sub" style="color:#5b6170;font-size:14px">→ ${escapeHTML(o.politician?.name || "(삭제된 정치인)")} · 사진 ${o.samples}장</div>
+          </div>
+          <div class="actions">
+            <button class="secondary" data-act="add" data-id="${o.id}">사진 추가</button>
+            <button class="secondary" data-act="relabel" data-id="${o.id}">라벨 변경</button>
+            <button class="danger" data-act="del" data-id="${o.id}">삭제</button>
+          </div>
+        </div>`).join("") : '<div class="msg">아직 학습 데이터가 없습니다.</div>';
+    }
+
+    $("list").onclick = async (e) => {
+      const btn = e.target.closest("button[data-act]");
+      if (!btn) return;
+      const id = btn.dataset.id;
+      try {
+        if (btn.dataset.act === "del") {
+          if (!confirm("삭제할까요?")) return;
+          await call(`/api/admin/groups/${id}`, { method: "DELETE" });
+          msg("삭제했습니다. 다시 학습해야 반영됩니다.");
+        } else if (btn.dataset.act === "add") {
+          if (!state.shots.length) return msg("왼쪽에서 사진을 먼저 찍거나 추가하세요.", true);
+          const o = await call(`/api/admin/groups/${id}/images`, { method: "POST", body: { images: state.shots.map((s) => s.data) } });
+          state.shots = [];
+          renderThumbs();
+          msg(`${o.name}: 사진 ${o.samples}장. 다시 학습해야 반영됩니다.`);
+        } else if (btn.dataset.act === "relabel") {
+          state.relabel = id;
+          $("chosen").textContent = "새 라벨을 위 검색창에서 선택하세요";
+          $("search").focus();
+          return;
+        }
+        loadList();
+      } catch (err) { msg(err.message, true); }
+    };
+
+    function describeModel(m) {
+      if (!m || !m.trained_at) return "학습된 모델 없음 (기본 모델 사용 중)";
+      const at = new Date(m.trained_at * 1000).toLocaleString();
+      return `마지막 학습 ${at} · ${m.groups}개 그룹 ${m.samples}개 샘플 · 라벨 정확도 ${(m.val_accuracy * 100).toFixed(1)}% · 일관성 ${(m.consistency * 100).toFixed(1)}% · ${m.seconds}초 (${m.device})`;
+    }
+
+    let trainTimer;
+    function showTrain(s) {
+      $("modelInfo").textContent = describeModel(s.model);
+      $("train").disabled = s.running;
+      $("trainLog").textContent = s.log;
+      $("trainLog").classList.toggle("hidden", !s.log);
+      $("trainLog").scrollTop = $("trainLog").scrollHeight;
+      $("trainMsg").textContent = s.running ? "학습 중..." : s.exit_code === 0 ? "학습 완료" : s.exit_code ? "학습 실패" : "";
+      $("trainMsg").classList.toggle("error", !!s.exit_code);
+      clearTimeout(trainTimer);
+      if (s.running) trainTimer = setTimeout(pollTrain, 1500);
+    }
+    async function pollTrain() {
+      try { showTrain(await call("/api/admin/train")); } catch (e) { $("trainMsg").textContent = e.message; }
+    }
+    $("train").onclick = async () => {
+      try { showTrain(await call("/api/admin/train", { method: "POST" })); } catch (e) { $("trainMsg").textContent = e.message; }
+    };
+
+    enter();
+  </script>
+</body>
+</html>

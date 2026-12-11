@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>닮은꼴 정치인 찾기</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>닮은꼴 정치인 찾기</h1>
+  </header>
+  <main>
+    <div class="layout">
+      <section class="panel">
+        <h2>카메라</h2>
+        <div class="stage" id="stage">
+          <video id="video" playsinline muted></video>
+          <img class="shot hidden" id="shot" alt="">
+          <div class="box hidden" id="box"></div>
+          <div class="count hidden" id="count"></div>
+        </div>
+        <div class="row">
+          <button id="snap" disabled>사진 찍기</button>
+          <button id="retry" class="secondary hidden">다시 찍기</button>
+          <label class="secondary"><input type="file" id="file" accept="image/*" class="hidden"><span style="cursor:pointer;text-decoration:underline;font-size:14px">사진 파일로 하기</span></label>
+        </div>
+        <div class="msg" id="msg">카메라를 켜는 중...</div>
+      </section>
+      <section class="panel">
+        <h2>결과</h2>
+        <div class="results" id="results">
+          <div class="msg">사진을 찍으면 닮은 국회의원을 찾아드려요.</div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script type="module">
+    import { startCamera, capture, fileToDataURL, sleep, api, escapeHTML } from "/static/camera.js";
+
+    const $ = (id) => document.getElementById(id);
+    const video = $("video"), shot = $("shot"), box = $("box"), count = $("count");
+    const msg = (text, error = false) => { $("msg").textContent = text; $("msg").classList.toggle("error", error); };
+
+    try {
+      await startCamera(video);
+      $("snap").disabled = false;
+      msg("얼굴이 화면 가운데에 오도록 해 주세요.");
+    } catch (e) {
+      msg("카메라를 사용할 수 없습니다. 사진 파일로 해 보세요.", true);
+    }
+
+    function reset() {
+      shot.classList.add("hidden");
+      box.classList.add("hidden");
+      video.classList.remove("hidden");
+      $("retry").classList.add("hidden");
+      $("snap").classList.remove("hidden");
+      $("snap").disabled = !video.srcObject;
+      $("results").innerHTML = '<div class="msg">사진을 찍으면 닮은 국회의원을 찾아드려요.</div>';
+      msg("얼굴이 화면 가운데에 오도록 해 주세요.");
+    }
+
+    function placeBox([x, y, w, h], mirrored) {
+      const W = shot.clientWidth, H = shot.clientHeight;
+      const iw = shot.naturalWidth, ih = shot.naturalHeight;
+      const k = Math.min(W / iw, H / ih);
+      const dw = iw * k, dh = ih * k, ox = (W - dw) / 2, oy = (H - dh) / 2;
+      const left = mirrored ? 1 - x - w : x;
+      Object.assign(box.style, {
+        left: `${ox + left * dw}px`, top: `${oy + y * dh}px`,
+        width: `${w * dw}px`, height: `${h * dh}px`,
+      });
+    }
+
+    function render(results) {
+      $("results").innerHTML = results.map((r, i) => `
+        <div class="result ${i === 0 ? "first" : ""}">
+          <img src="${escapeHTML(r.photo)}" alt="">
+          <div>
+            <div class="name">${i + 1}. ${escapeHTML(r.name)}</div>
+            <div class="sub">${escapeHTML(r.party)} · ${escapeHTML(r.district)}</div>
+            <div class="bar"><div style="width:${r.score}%"></div></div>
+            <div class="score">닮은 정도 ${r.score}%</div>
+          </div>
+        </div>`).join("");
+    }
+
+    async function run(image, mirrored) {
+      shot.src = image;
+      await shot.decode().catch(() => {});
+      shot.style.transform = mirrored ? "scaleX(-1)" : "none";
+      shot.classList.remove("hidden");
+      video.classList.add("hidden");
+      $("snap").classList.add("hidden");
+      $("retry").classList.remove("hidden");
+      msg("분석 중...");
+      try {
+        const data = await api("/api/match", { method: "POST", body: { image } });
+        placeBox(data.box, mirrored);
+        box.classList.remove("hidden");
+        render(data.results);
+        msg("완료!");
+      } catch (e) {
+        msg(e.message, true);
+      }
+    }
+
+    $("snap").onclick = async () => {
+      $("snap").disabled = true;
+      count.classList.remove("hidden");
+      for (const n of [3, 2, 1]) { count.textContent = n; await sleep(700); }
+      count.classList.add("hidden");
+      await run(capture(video), true);
+    };
+    $("retry").onclick = reset;
+    $("file").onchange = async (e) => {
+      const f = e.target.files[0];
+      e.target.value = "";
+      if (f) await run(await fileToDataURL(f), false);
+    };
+  </script>
+</body>
+</html>
