@@ -169,11 +169,11 @@ def load_photo(person, refresh):
     src = person["source"]
     if src.startswith("http"):
         headers = WIKI_HEADERS if person.get("wiki") else HEADERS
-        for attempt in range(6):
+        for attempt in range(3):
             res = requests.get(src, headers=headers, timeout=30)
             if res.status_code != 429:
                 break
-            time.sleep(int(res.headers.get("Retry-After", "0") or 0) or 3 * (attempt + 1))
+            time.sleep(min(int(res.headers.get("Retry-After", "0") or 0) or 3, 3 * (attempt + 1)))
         if res.status_code != 200 or not res.headers.get("content-type", "").startswith("image"):
             return None
         data = res.content
