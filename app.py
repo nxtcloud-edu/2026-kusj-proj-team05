@@ -226,11 +226,14 @@ app.mount("/photos", StaticFiles(directory=DATA_DIR / "photos"), name="photos")
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 
+NO_CACHE = {"Cache-Control": "no-cache"}
+
+
 @app.get("/")
 def index():
-    return FileResponse(ROOT / "static" / "index.html")
+    return FileResponse(ROOT / "static" / "index.html", headers=NO_CACHE)
 
 
 @app.get("/admin")
 def admin():
-    return FileResponse(ROOT / "static" / "admin.html")
+    return FileResponse(ROOT / "static" / "admin.html", headers=NO_CACHE)
