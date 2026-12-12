@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 from urllib.parse import unquote
 
+import cv2
 import numpy as np
 import requests
 
@@ -138,6 +139,7 @@ def resolve_thumbs(people, refresh):
             url = info[0].get("thumburl") or info[0].get("url")
             for person in by_title.get(alias.get(page["title"], page["title"]), []):
                 person["source"] = url
+                person["fallback"] = info[0].get("url")
         print(f"\r사진 주소 확인 {min(i + 50, len(titles))}/{len(titles)}", end="", flush=True)
     if titles:
         print()
@@ -162,6 +164,26 @@ def read_csv(path):
     return people
 
 
+def download(src, headers):
+    for attempt in range(3):
+        res = requests.get(src, headers=headers, timeout=60)
+        if res.status_code != 429:
+            break
+        time.sleep(min(int(res.headers.get("Retry-After", "0") or 0) or 3, 3 * (attempt + 1)))
+    if res.status_code != 200 or not res.headers.get("content-type", "").startswith("image"):
+        return None
+    return res.content
+
+
+def shrink(data, size=600):
+    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    if img is None or max(img.shape[:2]) <= size:
+        return data
+    k = size / max(img.shape[:2])
+    img = cv2.resize(img, (int(img.shape[1] * k), int(img.shape[0] * k)), interpolation=cv2.INTER_AREA)
+    return cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tobytes()
+
+
 def load_photo(person, refresh):
     dest = PHOTO_DIR / f"{person['id']}.jpg"
     if dest.exists() and not refresh:
@@ -169,14 +191,12 @@ def load_photo(person, refresh):
     src = person["source"]
     if src.startswith("http"):
         headers = WIKI_HEADERS if person.get("wiki") else HEADERS
-        for attempt in range(3):
-            res = requests.get(src, headers=headers, timeout=30)
-            if res.status_code != 429:
-                break
-            time.sleep(min(int(res.headers.get("Retry-After", "0") or 0) or 3, 3 * (attempt + 1)))
-        if res.status_code != 200 or not res.headers.get("content-type", "").startswith("image"):
+        data = download(src, headers)
+        if data is None and person.get("fallback") and person["fallback"] != src:
+            data = download(person["fallback"], headers)
+        if data is None:
             return None
-        data = res.content
+        data = shrink(data)
         time.sleep(0.1)
     else:
         p = Path(src)
