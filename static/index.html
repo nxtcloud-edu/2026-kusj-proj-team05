@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>닮은꼴 정치인 찾기</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -42,13 +43,12 @@
     const video = $("video"), shot = $("shot"), box = $("box"), count = $("count");
     const msg = (text, error = false) => { $("msg").textContent = text; $("msg").classList.toggle("error", error); };
 
-    try {
-      await startCamera(video);
-      $("snap").disabled = false;
-      msg("얼굴이 화면 가운데에 오도록 해 주세요.");
-    } catch (e) {
-      msg("카메라를 사용할 수 없습니다. 사진 파일로 해 보세요.", true);
-    }
+    startCamera(video)
+      .then(() => {
+        $("snap").disabled = false;
+        msg("얼굴이 화면 가운데에 오도록 해 주세요.");
+      })
+      .catch(() => msg("카메라를 사용할 수 없습니다. 사진 파일로 해 보세요.", true));
 
     function reset() {
       shot.classList.add("hidden");
