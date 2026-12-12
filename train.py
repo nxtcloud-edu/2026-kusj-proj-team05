@@ -77,6 +77,15 @@ def embed_groups(engine, groups, index, n_aug, rng):
     return np.stack(feats), np.array(labels), np.array(sources)
 
 
+def jitter(x, y, sigma, copies, rng):
+    if len(x) == 0 or copies == 0:
+        return x, y
+    xs = np.repeat(x, copies, axis=0)
+    xs = xs + rng.normal(0, 1, xs.shape) * rng.uniform(0, sigma, (len(xs), 1))
+    xs = (xs / np.linalg.norm(xs, axis=1, keepdims=True)).astype(np.float32)
+    return np.concatenate([x, xs]), np.concatenate([y, np.repeat(y, copies)])
+
+
 def background(P, n, rng):
     parts = []
     for sigma in (0.03, 0.06, 0.1):
@@ -100,6 +109,7 @@ def main():
     ap.add_argument("--scale", type=float, default=30.0)
     ap.add_argument("--margin", type=float, default=0.15)
     ap.add_argument("--exclude", type=float, default=0.4)
+    ap.add_argument("--jitter", type=float, default=0.08)
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
@@ -126,6 +136,10 @@ def main():
     print("검증용 얼굴 임베딩 생성")
     x_val, y_val, _ = embed_groups(engine, groups, index, max(3, args.aug // 3), np.random.default_rng(args.seed + 1))
 
+    x_train, y_train = jitter(x_lab, y_lab, args.jitter, 4, rng)
+    x_noise, y_noise = jitter(x_val, y_val, args.jitter * 1.25, 4, np.random.default_rng(args.seed + 3))
+    x_noise, y_noise = x_noise[len(x_val):], y_noise[len(x_val):]
+
     x_bg = background(P, args.background, rng)
     overlap = (x_bg @ x_lab.T).max(axis=1) >= args.exclude
     x_bg = x_bg[~overlap]
@@ -135,7 +149,7 @@ def main():
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     t = lambda a: torch.as_tensor(a, device=device)
-    Pt, xl, yl, xb = t(P), t(x_lab), t(y_lab), t(x_bg)
+    Pt, xl, yl, xb = t(P), t(x_train), t(y_train), t(x_bg)
     teacher = F.softmax(args.scale * xb @ Pt.T, dim=1)
     onehot = F.one_hot(yl, len(P)).float()
 
@@ -163,6 +177,8 @@ def main():
     with torch.no_grad():
         pred_val = (model(t(x_val)) @ Pt.T).argmax(1).cpu().numpy()
         val_acc = float((pred_val == y_val).mean()) if len(y_val) else 0.0
+        pred_noise = (model(t(x_noise)) @ Pt.T).argmax(1).cpu().numpy()
+        noise_acc = float((pred_noise == y_noise).mean()) if len(y_noise) else 0.0
         before = (t(x_bg_val) @ Pt.T).argmax(1)
         after = (model(t(x_bg_val)) @ Pt.T).argmax(1)
         consistency = float((before == after).float().mean().item())
@@ -179,6 +195,7 @@ def main():
         "groups": len({int(s) for s in source}),
         "samples": int(len(x_lab)),
         "val_accuracy": round(val_acc, 4),
+        "noise_accuracy": round(noise_acc, 4),
         "consistency": round(consistency, 4),
         "seconds": round(time.time() - start, 1),
         "device": device,
@@ -187,7 +204,7 @@ def main():
     np.savez(tmp, **weights)
     (MODEL_DIR / "info.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(MODEL_DIR / "mapper.npz")
-    print(f"완료: 라벨 정확도 {val_acc:.1%}, 일관성 {consistency:.1%}")
+    print(f"완료: 라벨 정확도 {val_acc:.1%}, 노이즈 정확도 {noise_acc:.1%}, 일관성 {consistency:.1%}")
 
 
 if __name__ == "__main__":
