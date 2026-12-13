@@ -42,7 +42,8 @@
     </div>
   </main>
   <script type="module">
-    import { startCamera, capture, fileToDataURL, sleep, api, escapeHTML } from "/static/camera.js";
+    import { startCamera, capture, fileToDataURL, sleep } from "/static/camera.js";
+    import { api, escapeHTML } from "/static/api.js";
 
     const $ = (id) => document.getElementById(id);
     const video = $("video"), shot = $("shot"), box = $("box"), count = $("count");
