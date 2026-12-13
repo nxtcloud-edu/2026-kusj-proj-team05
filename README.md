@@ -4,7 +4,7 @@ This repository is for the Korea University Sejong AI Team Project - Team 05.
 
 ## 닮은꼴 정치인 찾기
 
-웹캠으로 사진을 찍으면 얼굴이 가장 닮은 국회의원을 유사도와 함께 보여 줍니다.
+이름을 적고 웹캠으로 사진을 찍으면 가장 닮은 정치인과 유사도를 보여 주고, 참여한 사람들의 결과를 유사도 순으로 랭킹에 올립니다.
 사전학습 얼굴 임베딩 위에 파인튜닝한 매핑 모델을 얹어 정치인 임베딩 공간에서 가장 가까운 정치인을 찾습니다.
 
 ### 동작 방식
@@ -14,7 +14,8 @@ This repository is for the Korea University Sejong AI Team Project - Team 05.
 | 얼굴 검출 | OpenCV YuNet (`face_detection_yunet_2023mar.onnx`) |
 | 얼굴 임베딩 | OpenCV SFace (`face_recognition_sface_2021dec.onnx`), 128차원 정규화 벡터 |
 | 매핑 모델 | 학습된 잔차 MLP 가 얼굴 임베딩을 정치인 임베딩 공간으로 변환 |
-| 닮은꼴 검색 | 변환된 벡터와 정치인 임베딩의 코사인 유사도로 상위 `TOP_K` 명 |
+| 닮은꼴 검색 | 변환된 벡터와 정치인 임베딩의 코사인 유사도가 가장 높은 정치인 |
+| 랭킹 | 찍은 결과를 이름, 닮은 정치인, 유사도로 `data/leaderboard.json` 에 저장하고 유사도 순으로 정렬 |
 
 사진 속 얼굴이 여러 개면 가장 큰 얼굴 하나만 사용합니다. 학습된 모델이 없으면 변환 없이 기본 닮은꼴 결과를 보여 줍니다.
 
@@ -28,13 +29,13 @@ f(x) = normalize(x + W2 · relu(W1 · x + b1) + b2)
 
 | 손실 | 학습 데이터 | 역할 |
 | --- | --- | --- |
-| 교차 엔트로피 | 라벨 사진과 증강본(뒤집기, 회전, 밝기, 흐림, JPEG 압축) | 코사인 마진을 둔 분류 손실 |
+| 교차 엔트로피 | 라벨 사진과 증강본(뒤집기, 회전, 밝기, 흐림, JPEG 압축), 임베딩 노이즈 | 코사인 마진을 둔 분류 손실 |
 | 지식 증류 | 정치인 임베딩 주변 노이즈와 여러 정치인을 섞은 가상 얼굴 | 사전학습 모델의 순위 분포를 따라가게 함 |
 | 임베딩 정규화 | 지식 증류와 같은 데이터 | 변환된 벡터가 원래 위치에서 멀어지지 않게 함 |
 
 라벨 데이터와 유사도가 `--exclude` 이상인 가상 얼굴은 라벨과 충돌하지 않도록 증류 데이터에서 뺍니다.
 마지막 층을 0으로 초기화해서 학습 전에는 항등 함수로 동작합니다.
-학습이 끝나면 검증셋의 라벨 정확도, 사전학습 모델과의 순위 일관성을 출력하고, 가중치를 `data/model/mapper.npz` 로 저장합니다.
+학습이 끝나면 검증셋의 라벨 정확도, 노이즈 정확도, 사전학습 모델과의 순위 일관성을 출력하고, 가중치를 `data/model/mapper.npz` 로 저장합니다.
 서버는 PyTorch 없이 NumPy 로 이 가중치를 읽어 추론하고, 파일이 바뀌면 자동으로 다시 읽습니다.
 
 ```bash
@@ -51,6 +52,7 @@ python train.py --epochs 3000 --aug 25
 | `--scale` | `30` | 코사인 로짓 배율 |
 | `--margin` | `0.15` | 교차 엔트로피의 코사인 마진 |
 | `--exclude` | `0.4` | 라벨 데이터와 이 값 이상 비슷한 가상 얼굴은 증류 데이터에서 제외 |
+| `--jitter` | `0.08` | 임베딩 노이즈 크기 |
 | `--seed` | `0` | 난수 시드 |
 
 ### 정치인 데이터
@@ -95,7 +97,7 @@ uvicorn app:app --host 0.0.0.0 --port 8000
 
 | 주소 | 용도 |
 | --- | --- |
-| `http://localhost:8000/` | 닮은꼴 찾기 |
+| `http://localhost:8000/` | 닮은꼴 찾기와 랭킹 |
 | `http://localhost:8000/admin` | 학습 데이터 관리와 모델 학습 |
 
 브라우저는 `localhost` 나 HTTPS 주소에서만 카메라를 켤 수 있습니다. 다른 기기에서 접속하려면 HTTPS 를 설정해야 합니다.
@@ -115,4 +117,106 @@ uvicorn app:app --host 0.0.0.0 --port 8000
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
 | `ADMIN_PASSWORD` | 없음 | 관리 페이지 비밀번호. 없으면 서버 컴퓨터(localhost)에서만 관리 가능 |
-| `TOP_K` | `3` | 보여 줄 결과 수 |
+| `LEADERBOARD_SIZE` | `20` | 랭킹에 보여 줄 기록 수 |
+
+### 테스트
+
+```bash
+python -m pytest
+```
+
+GitHub Actions 가 push 와 pull request 마다 컴파일 검사와 테스트를 실행합니다.
+
+## 프로젝트 디렉터리 구조
+
+```
+.
+├── app.py              FastAPI 서버, 매칭/관리/학습 API
+├── face_engine.py      얼굴 검출, 임베딩, 모델 자동 다운로드
+├── mapper.py           학습된 매핑 모델 NumPy 추론
+├── train.py            매핑 모델 학습 (PyTorch)
+├── dataset.py          학습 데이터 폴더 관리
+├── build_db.py         정치인 사진 수집과 임베딩 DB 생성
+├── requirements.txt
+├── static/
+│   ├── index.html      닮은꼴 찾기와 랭킹 화면
+│   ├── admin.html      학습 데이터 관리와 학습 화면
+│   ├── camera.js       카메라 촬영, 파일 읽기
+│   ├── api.js          API 호출, HTML 이스케이프
+│   └── style.css
+├── tests/              단위 테스트
+├── .github/workflows/  CI
+├── models/             얼굴 모델 (자동 다운로드, git 제외)
+├── dataset/            학습 데이터 (git 제외)
+│   └── <id>/
+│       ├── meta.json   이름, 라벨
+│       └── *.jpg       얼굴 사진
+└── data/               생성 데이터 (git 제외)
+    ├── photos/         정치인 사진
+    ├── politicians.json
+    ├── embeddings.npy
+    ├── leaderboard.json 랭킹 기록
+    └── model/
+        ├── mapper.npz  학습된 매핑 모델 가중치
+        ├── info.json   학습 지표
+        └── train.log   학습 로그
+```
+
+## API
+
+| 메서드 | 경로 | 설명 |
+| --- | --- | --- |
+| POST | `/api/match` | `{image, name?, record?}` 얼굴 위치, 가장 닮은 정치인, 랭킹 기록과 순위 반환. `record: false` 면 기록하지 않음 |
+| GET | `/api/leaderboard` | 유사도 순 랭킹과 전체 참여 수 |
+| GET | `/api/politicians?q=` | 정치인 검색 (최대 50명) |
+| GET | `/api/admin/groups` | 학습 데이터 목록 |
+| POST | `/api/admin/groups` | `{name, label, images[]}` 학습 데이터 추가 |
+| POST | `/api/admin/groups/{id}/images` | `{images[]}` 사진 추가 |
+| PATCH | `/api/admin/groups/{id}` | `{name?, label?}` 수정 |
+| DELETE | `/api/admin/groups/{id}` | 삭제 |
+| GET | `/api/admin/train` | 학습 상태, 로그, 모델 지표 |
+| POST | `/api/admin/train` | 학습 시작 |
+| DELETE | `/api/admin/leaderboard/{id}` | 랭킹 기록 삭제 |
+| DELETE | `/api/admin/leaderboard` | 랭킹 초기화 |
+
+관리 API 는 `ADMIN_PASSWORD` 를 설정했다면 `X-Admin-Password` 헤더가 필요합니다.
+
+## 컨벤션
+
+### 커밋 메시지
+
+최신 [Angular 커밋 컨벤션](https://github.com/angular/angular/blob/main/contributing-docs/commit-message-guidelines.md)을 따르되 스코프 `()` 는 쓰지 않습니다.
+
+```
+<type>: <summary>
+
+<body>
+```
+
+| type | 용도 |
+| --- | --- |
+| `feat` | 새 기능 |
+| `fix` | 버그 수정 |
+| `docs` | 문서만 변경 |
+| `refactor` | 기능 변화 없는 코드 개선 |
+| `perf` | 성능 개선 |
+| `test` | 테스트 추가, 수정 |
+| `build` | 빌드 시스템, 의존성 변경 |
+| `ci` | CI 설정 변경 |
+
+- summary 는 명령형 현재 시제로 쓰고, 첫 글자를 대문자로 쓰지 않으며, 끝에 마침표를 붙이지 않습니다.
+- body 에는 무엇을 왜 바꿨는지 적습니다. `docs` 를 제외한 커밋에는 body 를 씁니다.
+- 호환성이 깨지는 변경은 footer 에 `BREAKING CHANGE: <설명>` 을 적습니다.
+
+```
+feat: add webcam lookalike matching
+
+Detect the largest face with YuNet and compare SFace embeddings
+against the politician database to return the top matches.
+```
+
+### 코드
+
+- Python 은 PEP 8 을 따르고, 함수와 변수는 `snake_case` 로 씁니다.
+- JavaScript 는 ES 모듈을 쓰고, 함수와 변수는 `camelCase` 로 씁니다.
+- 사용자에게 보이는 문구는 한국어로 씁니다.
