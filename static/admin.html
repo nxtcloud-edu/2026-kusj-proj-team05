@@ -69,6 +69,13 @@
           <h2>학습 데이터</h2>
           <div class="list" id="list"></div>
         </section>
+        <section class="panel">
+          <h2>랭킹 관리</h2>
+          <div class="list" id="board"></div>
+          <div class="row">
+            <button id="clearBoard" class="danger">랭킹 초기화</button>
+          </div>
+        </section>
       </div>
     </div>
   </main>
@@ -94,6 +101,7 @@
       $("app").classList.remove("hidden");
       startCamera($("video")).catch(() => msg("카메라를 사용할 수 없습니다. 사진 파일을 추가하세요.", true));
       loadList();
+      loadBoard();
       pollTrain();
     }
 
@@ -199,8 +207,8 @@
       const video = $("video");
       if (!video.srcObject) return msg("카메라가 없습니다.", true);
       try {
-        const { results } = await api("/api/match", { method: "POST", body: { image: capture(video) } });
-        msg(`현재 모델 결과: ${results.map((r) => `${r.name} ${r.score}%`).join(", ")}`);
+        const { result } = await api("/api/match", { method: "POST", body: { image: capture(video), record: false } });
+        msg(`현재 모델 결과: ${result.name} ${result.score}%`);
       } catch (e) { msg(e.message, true); }
     };
 
@@ -269,6 +277,35 @@
     }
     $("train").onclick = async () => {
       try { showTrain(await call("/api/admin/train", { method: "POST" })); } catch (e) { $("trainMsg").textContent = e.message; }
+    };
+
+    async function loadBoard() {
+      const { entries, total } = await api("/api/leaderboard");
+      $("board").innerHTML = entries.length ? entries.map((e, i) => `
+        <div class="item" style="grid-template-columns:40px 1fr auto">
+          <div style="font-weight:700;color:#5b6170">${i + 1}</div>
+          <div>
+            <div style="font-weight:700">${escapeHTML(e.name)}</div>
+            <div style="color:#5b6170;font-size:14px">${escapeHTML(e.politician.name)} · ${e.score}%</div>
+          </div>
+          <div class="actions"><button class="danger" data-entry="${e.id}">삭제</button></div>
+        </div>`).join("") + `<div class="msg">총 ${total}명</div>` : '<div class="msg">아직 기록이 없습니다.</div>';
+    }
+
+    $("board").onclick = async (e) => {
+      const btn = e.target.closest("button[data-entry]");
+      if (!btn) return;
+      try {
+        await call(`/api/admin/leaderboard/${btn.dataset.entry}`, { method: "DELETE" });
+        loadBoard();
+      } catch (err) { msg(err.message, true); }
+    };
+    $("clearBoard").onclick = async () => {
+      if (!confirm("랭킹 기록을 모두 지울까요?")) return;
+      try {
+        await call("/api/admin/leaderboard", { method: "DELETE" });
+        loadBoard();
+      } catch (err) { msg(err.message, true); }
     };
 
     enter();

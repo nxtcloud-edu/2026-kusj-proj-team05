@@ -22,6 +22,9 @@
           <div class="count hidden" id="count"></div>
         </div>
         <div class="row">
+          <input id="name" placeholder="이름 (선택)" maxlength="20" autocomplete="off" style="flex:1;min-width:140px">
+        </div>
+        <div class="row">
           <button id="snap" disabled>사진 찍기</button>
           <button id="retry" class="secondary hidden">다시 찍기</button>
           <label class="secondary"><input type="file" id="file" accept="image/*" class="hidden"><span style="cursor:pointer;text-decoration:underline;font-size:14px">사진 파일로 하기</span></label>
@@ -30,9 +33,11 @@
       </section>
       <section class="panel">
         <h2>결과</h2>
-        <div class="results" id="results">
-          <div class="msg">사진을 찍으면 닮은 국회의원을 찾아드려요.</div>
+        <div id="result" class="result-card">
+          <div class="msg">이름을 적고 사진을 찍으면 닮은 정치인을 찾아 랭킹에 올려 드려요.</div>
         </div>
+        <h2 style="margin-top:24px">랭킹</h2>
+        <div id="leaderboard"></div>
       </section>
     </div>
   </main>
@@ -57,7 +62,6 @@
       $("retry").classList.add("hidden");
       $("snap").classList.remove("hidden");
       $("snap").disabled = !video.srcObject;
-      $("results").innerHTML = '<div class="msg">사진을 찍으면 닮은 국회의원을 찾아드려요.</div>';
       msg("얼굴이 화면 가운데에 오도록 해 주세요.");
     }
 
@@ -73,17 +77,34 @@
       });
     }
 
-    function render(results) {
-      $("results").innerHTML = results.map((r, i) => `
-        <div class="result ${i === 0 ? "first" : ""}">
-          <img src="${escapeHTML(r.photo)}" alt="">
-          <div>
-            <div class="name">${i + 1}. ${escapeHTML(r.name)}</div>
-            <div class="sub">${escapeHTML(r.party)} · ${escapeHTML(r.district)}</div>
-            <div class="bar"><div style="width:${r.score}%"></div></div>
-            <div class="score">닮은 정도 ${r.score}%</div>
-          </div>
-        </div>`).join("");
+    function renderResult(data) {
+      const r = data.result;
+      $("result").innerHTML = `
+        <img src="${escapeHTML(r.photo)}" alt="">
+        <div>
+          <div class="who">${escapeHTML(data.entry.name)} 님은</div>
+          <div class="politician">${escapeHTML(r.name)}</div>
+          <div class="sub">${escapeHTML(r.party)}</div>
+          <div class="score">유사도 ${r.score}%</div>
+          <div class="place">전체 ${data.total}명 중 ${data.rank}위</div>
+        </div>`;
+    }
+
+    async function loadLeaderboard(highlight) {
+      const { entries, total } = await api("/api/leaderboard");
+      $("leaderboard").innerHTML = entries.length ? `
+        <table class="ranking">
+          <thead><tr><th>순위</th><th>이름</th><th>닮은 정치인</th><th>유사도</th></tr></thead>
+          <tbody>${entries.map((e, i) => `
+            <tr class="${i === 0 ? "first" : ""} ${e.id === highlight ? "mine" : ""}">
+              <td class="rank">${i + 1}</td>
+              <td class="name">${escapeHTML(e.name)}</td>
+              <td>${escapeHTML(e.politician.name)}</td>
+              <td class="score">${e.score}%</td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+        <div class="msg">총 ${total}명 참여</div>` : '<div class="msg">아직 기록이 없습니다.</div>';
     }
 
     async function run(image, mirrored) {
@@ -96,10 +117,11 @@
       $("retry").classList.remove("hidden");
       msg("분석 중...");
       try {
-        const data = await api("/api/match", { method: "POST", body: { image } });
+        const data = await api("/api/match", { method: "POST", body: { image, name: $("name").value } });
         placeBox(data.box, mirrored);
         box.classList.remove("hidden");
-        render(data.results);
+        renderResult(data);
+        await loadLeaderboard(data.entry.id);
         msg("완료!");
       } catch (e) {
         msg(e.message, true);
@@ -119,6 +141,8 @@
       e.target.value = "";
       if (f) await run(await fileToDataURL(f), false);
     };
+
+    loadLeaderboard().catch(() => {});
   </script>
 </body>
 </html>

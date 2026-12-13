@@ -36,14 +36,14 @@ input, select { border: 1px solid #cfd4dc; border-radius: 8px; padding: 10px 12p
 .layout { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; }
 @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
 .results { display: grid; gap: 12px; }
-.result { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: center; padding: 12px; border: 1px solid #e6e8ec; border-radius: 10px; }
-.result.first { border-color: #1f5eff; background: #f3f6ff; }
-.result img { width: 96px; height: 120px; object-fit: cover; border-radius: 8px; background: #eee; }
-.result .name { font-size: 18px; font-weight: 700; }
-.result .sub { color: #5b6170; font-size: 14px; margin-top: 2px; }
-.bar { height: 8px; background: #e6e8ec; border-radius: 4px; margin-top: 10px; overflow: hidden; }
-.bar > div { height: 100%; background: #1f5eff; }
-.score { font-size: 14px; font-weight: 600; margin-top: 4px; }
+.ranking { width: 100%; border-collapse: collapse; font-size: 16px; }
+.ranking th { text-align: left; font-size: 13px; color: #5b6170; font-weight: 600; padding: 8px 12px; border-bottom: 2px solid #e6e8ec; }
+.ranking td { padding: 12px; border-bottom: 1px solid #eef0f3; }
+.ranking .rank { width: 56px; font-weight: 700; color: #5b6170; }
+.ranking .name { font-weight: 600; }
+.ranking .score { width: 96px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.ranking th:last-child { text-align: right; }
+.ranking tr.first td { background: #f3f6ff; color: #1f5eff; font-size: 18px; }
 .thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .thumbs img { width: 72px; height: 54px; object-fit: cover; border-radius: 6px; transform: scaleX(-1); }
 .list { display: grid; gap: 10px; }
@@ -58,3 +58,12 @@ input, select { border: 1px solid #cfd4dc; border-radius: 8px; padding: 10px 12p
 .options div:hover { background: #f0f3fa; }
 .chosen { font-size: 14px; color: #1f5eff; font-weight: 600; }
 .hidden { display: none !important; }
+.result-card { display: grid; grid-template-columns: 112px 1fr; gap: 16px; align-items: center; }
+.result-card > .msg { grid-column: 1 / -1; }
+.result-card img { width: 112px; height: 140px; object-fit: cover; border-radius: 10px; background: #eee; }
+.result-card .who { color: #5b6170; font-size: 14px; }
+.result-card .politician { font-size: 26px; font-weight: 800; margin-top: 2px; }
+.result-card .sub { color: #5b6170; font-size: 14px; }
+.result-card .score { font-size: 18px; font-weight: 700; color: #1f5eff; margin-top: 8px; }
+.result-card .place { font-size: 14px; color: #5b6170; margin-top: 2px; }
+.ranking tr.mine td { background: #fff7d6; }
