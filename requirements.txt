@@ -1,6 +1,6 @@
-fastapi
-uvicorn[standard]
-opencv-python>=4.8
-numpy
-requests
-torch
+fastapi==0.165.2
+uvicorn[standard]==0.56.0
+opencv-python==5.1.0.95
+numpy==2.5.5
+requests==2.34.2
+torch>=2.4
