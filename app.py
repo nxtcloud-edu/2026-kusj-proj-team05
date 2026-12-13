@@ -5,6 +5,8 @@ import os
 import subprocess
 import sys
 import threading
+import time
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -21,8 +23,9 @@ ROOT = Path(__file__).parent
 DATA_DIR = ROOT / "data"
 MODEL_DIR = DATA_DIR / "model"
 TRAIN_LOG = MODEL_DIR / "train.log"
+LEADERBOARD_FILE = DATA_DIR / "leaderboard.json"
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
-TOP_K = int(os.environ.get("TOP_K", "3"))
+LEADERBOARD_SIZE = int(os.environ.get("LEADERBOARD_SIZE", "20"))
 
 engine = FaceEngine()
 politicians = json.loads((DATA_DIR / "politicians.json").read_text(encoding="utf-8"))
@@ -32,6 +35,24 @@ mapper = Mapper(MODEL_DIR)
 lock = threading.Lock()
 training = {"proc": None}
 
+
+def load_leaderboard():
+    if LEADERBOARD_FILE.exists():
+        return json.loads(LEADERBOARD_FILE.read_text(encoding="utf-8"))
+    return []
+
+
+def save_leaderboard():
+    tmp = LEADERBOARD_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(leaderboard, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(LEADERBOARD_FILE)
+
+
+def ranked():
+    return sorted(leaderboard, key=lambda e: (-e["score"], e["created"]))
+
+
+leaderboard = load_leaderboard()
 
 
 def to_percent(sim):
@@ -90,8 +111,10 @@ def public_group(g):
     }
 
 
-class ImageIn(BaseModel):
+class MatchIn(BaseModel):
     image: str
+    name: str = ""
+    record: bool = True
 
 
 class GroupIn(BaseModel):
@@ -113,17 +136,55 @@ app = FastAPI()
 
 
 @app.post("/api/match")
-def match(body: ImageIn):
+def match(body: MatchIn):
     feat, box = engine.embed(decode_or_400(body.image))
     if feat is None:
         raise HTTPException(422, "얼굴을 찾지 못했습니다")
     mapper.reload()
     sims = embeddings @ mapper(feat)
-    order = np.argsort(-sims)[:TOP_K]
-    return {
-        "box": box,
-        "results": [{**politicians[int(i)], "score": to_percent(float(sims[i]))} for i in order],
+    best = int(np.argmax(sims))
+    p = politicians[best]
+    result = {"id": p["id"], "name": p["name"], "party": p["party"], "photo": p["photo"], "score": to_percent(float(sims[best]))}
+    if not body.record:
+        return {"box": box, "result": result}
+    entry = {
+        "id": uuid.uuid4().hex[:12],
+        "name": body.name.strip()[:20] or "익명",
+        "politician": {"id": p["id"], "name": p["name"], "party": p["party"]},
+        "score": result["score"],
+        "created": int(time.time()),
     }
+    with lock:
+        leaderboard.append(entry)
+        save_leaderboard()
+        rank = 1 + [e["id"] for e in ranked()].index(entry["id"])
+        total = len(leaderboard)
+    return {"box": box, "result": result, "entry": entry, "rank": rank, "total": total}
+
+
+@app.get("/api/leaderboard")
+def get_leaderboard():
+    with lock:
+        return {"entries": ranked()[:LEADERBOARD_SIZE], "total": len(leaderboard)}
+
+
+@app.delete("/api/admin/leaderboard/{eid}", dependencies=[Depends(require_admin)])
+def delete_entry(eid: str):
+    with lock:
+        before = len(leaderboard)
+        leaderboard[:] = [e for e in leaderboard if e["id"] != eid]
+        if len(leaderboard) == before:
+            raise HTTPException(404, "랭킹 기록을 찾을 수 없습니다")
+        save_leaderboard()
+    return {"ok": True}
+
+
+@app.delete("/api/admin/leaderboard", dependencies=[Depends(require_admin)])
+def clear_leaderboard():
+    with lock:
+        leaderboard.clear()
+        save_leaderboard()
+    return {"ok": True}
 
 
 @app.get("/api/politicians")
