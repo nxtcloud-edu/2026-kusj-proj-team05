@@ -185,19 +185,27 @@ def match(body: MatchIn):
     result = {"id": p["id"], "name": p["name"], "party": p["party"], "photo": p["photo"], "score": to_percent(float(sims[best]))}
     if not body.record:
         return {"box": box, "result": result}
-    entry = {
-        "id": uuid.uuid4().hex[:12],
+    now = int(time.time())
+    record = {
         "name": name,
         "politician": {"id": p["id"], "name": p["name"], "party": p["party"]},
         "score": result["score"],
-        "created": int(time.time()),
+        "updated": now,
     }
     with lock:
-        leaderboard.append(entry)
+        linked = visitors.entry(person)
+        entry = next((e for e in leaderboard if e["id"] == linked), None) if linked else None
+        updated = entry is not None
+        if updated:
+            entry.update(record)
+        else:
+            entry = {"id": uuid.uuid4().hex[:12], **record, "created": now}
+            leaderboard.append(entry)
+            visitors.link(person, entry["id"])
         save_leaderboard()
         rank = 1 + [e["id"] for e in ranked()].index(entry["id"])
         total = len(leaderboard)
-    return {"box": box, "result": result, "entry": entry, "rank": rank, "total": total}
+    return {"box": box, "result": result, "entry": entry, "updated": updated, "rank": rank, "total": total}
 
 
 @app.get("/api/leaderboard")
