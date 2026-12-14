@@ -73,7 +73,7 @@ class FaceEngine:
         return cv2.warpAffine(img, matrix, (112, 112))
 
     @staticmethod
-    def head(img, face, size=1.9):
+    def head(img, face, size=1.2):
         x, y, w, h = face[:4]
         cx, cy, side = x + w / 2, y + h * 0.42, max(w, h) * size
         height, width = img.shape[:2]
