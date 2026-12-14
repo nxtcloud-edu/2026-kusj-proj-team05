@@ -1,5 +1,6 @@
 import base64
 import io
+import threading
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -43,6 +44,7 @@ class FaceEngine:
             str(MODEL_DIR / DETECTOR_FILE), "", (320, 320), score_threshold, 0.3, 5000
         )
         self.recognizer = cv2.dnn.readNetFromONNX(str(MODEL_DIR / RECOGNIZER_FILE))
+        self.lock = threading.Lock()
 
     @staticmethod
     def decode(data):
@@ -57,8 +59,9 @@ class FaceEngine:
 
     def find(self, img):
         h, w = img.shape[:2]
-        self.detector.setInputSize((w, h))
-        _, faces = self.detector.detect(img)
+        with self.lock:
+            self.detector.setInputSize((w, h))
+            _, faces = self.detector.detect(img)
         if faces is None or len(faces) == 0:
             return None
         return max(faces, key=lambda f: f[2] * f[3])
@@ -107,8 +110,9 @@ class FaceEngine:
             view = cv2.warpAffine(aligned, matrix, (112, 112), borderMode=cv2.BORDER_REFLECT)
             views += [view, cv2.flip(view, 1)]
         blob = cv2.dnn.blobFromImages(views, 1 / 127.5, (112, 112), (127.5, 127.5, 127.5), swapRB=True)
-        self.recognizer.setInput(blob)
-        feats = self.recognizer.forward().astype(np.float32)
+        with self.lock:
+            self.recognizer.setInput(blob)
+            feats = self.recognizer.forward().astype(np.float32)
         feats /= np.linalg.norm(feats, axis=1, keepdims=True) + 1e-9
         feat = feats.mean(0)
         return feat / (np.linalg.norm(feat) + 1e-9)
