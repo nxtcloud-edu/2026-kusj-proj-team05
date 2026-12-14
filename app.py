@@ -107,13 +107,17 @@ def open_session(key):
         return sessions.setdefault(key, {"at": now, "frames": [], "look": False})
 
 
-def collect_session(key):
+def close_session(key):
     with sessions_lock:
         session = sessions.pop(key, None)
     if session is None:
         return []
+    return [job for job in session["frames"] if not job.cancel()]
+
+
+def collect_frames(jobs):
     faces = []
-    for job in session["frames"]:
+    for job in jobs:
         try:
             face = job.result(timeout=30)
         except Exception:
@@ -235,12 +239,12 @@ def match(body: MatchIn):
     name = body.name.strip()[:20]
     if body.record and not name:
         raise HTTPException(422, "이름을 입력해 주세요")
+    jobs = close_session(body.session.strip()[:64]) if body.session else []
     face = engine.analyze(decode_or_400(body.image))
     if face is None:
         raise HTTPException(422, "얼굴을 찾지 못했습니다")
     faces = [face] + [f for f in (engine.analyze(decode_or_400(x)) for x in body.frames[:MAX_FRAMES]) if f is not None]
-    if body.session:
-        faces += collect_session(body.session.strip()[:64])
+    faces += collect_frames(jobs)
     mapper.reload()
     feat, look = describe(faces)
     if body.record:

@@ -147,9 +147,8 @@
       const session = Date.now().toString(36) + Math.random().toString(36).slice(2);
       for (const n of [3, 2, 1]) {
         count.textContent = n;
-        await sleep(500);
         api("/api/frames", { method: "POST", body: { session, image: capture(video) } }).catch(() => {});
-        await sleep(500);
+        await sleep(1000);
       }
       count.classList.add("hidden");
       await run(capture(video), true, session);
