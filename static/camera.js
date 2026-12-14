@@ -1,11 +1,44 @@
-export async function startCamera(video) {
+const VIRTUAL_CAMERA = /obs|virtual|snap camera|manycam|xsplit|droidcam/i;
+const FILTERED_CAMERA = /nvidia broadcast|broadcast/i;
+const STORAGE_KEY = "cameraId";
+
+export async function startCamera(video, deviceId) {
+  if (video.srcObject) video.srcObject.getTracks().forEach((t) => t.stop());
+  const source = deviceId ? { deviceId: { exact: deviceId } } : { facingMode: "user" };
   const stream = await navigator.mediaDevices.getUserMedia({
-    video: { width: { ideal: 1280 }, height: { ideal: 960 }, facingMode: "user" },
+    video: { width: { ideal: 1280 }, height: { ideal: 960 }, ...source },
     audio: false,
   });
   video.srcObject = stream;
   await video.play();
   return stream;
+}
+
+const currentDevice = (video) => video.srcObject?.getVideoTracks()[0]?.getSettings().deviceId;
+
+export async function setupCamera(video, select) {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  try {
+    await startCamera(video, saved || undefined);
+  } catch (e) {
+    if (!saved) throw e;
+    localStorage.removeItem(STORAGE_KEY);
+    await startCamera(video);
+  }
+  const cameras = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+  if (!localStorage.getItem(STORAGE_KEY)) {
+    const rank = (d) => (VIRTUAL_CAMERA.test(d.label) ? 2 : FILTERED_CAMERA.test(d.label) ? 1 : 0);
+    const active = cameras.find((d) => d.deviceId === currentDevice(video));
+    const best = [...cameras].sort((a, b) => rank(a) - rank(b))[0];
+    if (best && active && rank(best) < rank(active)) await startCamera(video, best.deviceId);
+  }
+  select.replaceChildren(...cameras.map((d, i) => new Option(d.label || `카메라 ${i + 1}`, d.deviceId)));
+  select.value = currentDevice(video) ?? "";
+  select.classList.toggle("hidden", cameras.length < 2);
+  select.onchange = async () => {
+    localStorage.setItem(STORAGE_KEY, select.value);
+    await startCamera(video, select.value);
+  };
 }
 
 export function capture(video) {

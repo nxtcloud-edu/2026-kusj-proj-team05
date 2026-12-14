@@ -58,6 +58,7 @@ input, select { border: 1px solid #cfd4dc; border-radius: 8px; padding: 10px 12p
 .options div:hover { background: #f0f3fa; }
 .chosen { font-size: 14px; color: #1f5eff; font-weight: 600; }
 .hidden { display: none !important; }
+#camera { max-width: 240px; padding: 9px 10px; font-size: 14px; background: #fff; }
 .result-card { display: grid; grid-template-columns: 112px 1fr; gap: 16px; align-items: center; }
 .result-card > .msg { grid-column: 1 / -1; }
 .result-card img { width: 112px; height: 140px; object-fit: cover; border-radius: 10px; background: #eee; }

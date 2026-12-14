@@ -34,6 +34,7 @@
           <button id="one" class="secondary">1장 촬영</button>
           <label><input type="file" id="file" accept="image/*" multiple class="hidden"><span style="cursor:pointer;text-decoration:underline;font-size:14px">사진 파일 추가</span></label>
           <button id="clear" class="secondary">비우기</button>
+          <select id="camera" class="hidden" title="카메라 선택"></select>
         </div>
         <div class="thumbs" id="thumbs"></div>
         <div class="row">
@@ -80,7 +81,7 @@
     </div>
   </main>
   <script type="module">
-    import { startCamera, capture, fileToDataURL, sleep } from "/static/camera.js";
+    import { setupCamera, capture, fileToDataURL, sleep } from "/static/camera.js";
     import { api, escapeHTML } from "/static/api.js";
 
     const $ = (id) => document.getElementById(id);
@@ -100,7 +101,7 @@
       }
       $("login").classList.add("hidden");
       $("app").classList.remove("hidden");
-      startCamera($("video")).catch(() => msg("카메라를 사용할 수 없습니다. 사진 파일을 추가하세요.", true));
+      setupCamera($("video"), $("camera")).catch(() => msg("카메라를 사용할 수 없습니다. 사진 파일을 추가하세요.", true));
       loadList();
       loadBoard();
       pollTrain();
