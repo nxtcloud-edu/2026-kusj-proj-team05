@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 import requests
 
+from appearance import AppearanceEncoder
 from face_engine import FaceEngine
 
 ROOT = Path(__file__).parent
@@ -184,6 +185,14 @@ def shrink(data, size=600):
     return cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tobytes()
 
 
+def read_local():
+    path = DATA_DIR / "politicians.json"
+    if not path.exists():
+        raise SystemExit("기존 DB가 없습니다: 먼저 다른 소스로 빌드하세요")
+    people = json.loads(path.read_text(encoding="utf-8"))
+    return [{**p, "source": str(PHOTO_DIR / f"{p['id']}.jpg")} for p in people]
+
+
 def load_photo(person, refresh):
     dest = PHOTO_DIR / f"{person['id']}.jpg"
     if dest.exists() and not refresh:
@@ -213,7 +222,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--api-key", default=os.environ.get("ASSEMBLY_API_KEY", ""))
     ap.add_argument("--csv", action="append", default=[])
-    ap.add_argument("--source", choices=["auto", "assembly", "wikidata", "none"], default="auto")
+    ap.add_argument("--source", choices=["auto", "assembly", "wikidata", "local", "none"], default="auto")
     ap.add_argument("--min-term", type=int, default=0)
     ap.add_argument("--refresh", action="store_true")
     args = ap.parse_args()
@@ -229,11 +238,13 @@ def main():
         people += fetch_members(args.api_key)
     elif source == "wikidata":
         people += fetch_wikidata(args.min_term, args.refresh)
+    elif source == "local":
+        people += read_local()
     for path in args.csv:
         people += read_csv(path)
 
     engine = FaceEngine(score_threshold=0.6)
-    seen, meta, feats, failed = set(), [], [], []
+    seen, meta, feats, heads, failed = set(), [], [], [], []
     keep = {p["id"] for p in people}
     for old in PHOTO_DIR.glob("*.jpg"):
         if old.stem not in keep:
@@ -248,11 +259,11 @@ def main():
             if data is None:
                 failed.append(p["name"])
                 continue
-            feat, _ = engine.embed(engine.decode(data))
+            face = engine.analyze(engine.decode(data))
         except Exception:
             failed.append(p["name"])
             continue
-        if feat is None:
+        if face is None:
             failed.append(p["name"])
             continue
         meta.append(
@@ -264,12 +275,16 @@ def main():
                 "photo": f"/photos/{p['id']}.jpg",
             }
         )
-        feats.append(feat)
+        feats.append(face["feat"])
+        heads.append(face["head"])
     print()
 
     if not feats:
         raise SystemExit("임베딩된 인물이 없습니다")
+    print("외모 임베딩 계산 중...")
+    looks = AppearanceEncoder().encode(heads)
     np.save(DATA_DIR / "embeddings.npy", np.stack(feats))
+    np.save(DATA_DIR / "appearance.npy", looks)
     (DATA_DIR / "politicians.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"완료: {len(meta)}명 저장, 실패 {len(failed)}명")
     if failed:
