@@ -135,7 +135,7 @@ async function onFile(e: Event) {
 
 <template>
   <header class="wide">
-    <h1>議員相 <small>나와 닮은 정치인 찾기</small></h1>
+    <h1>議員相</h1>
     <span class="muted">{{ total ? `${total}명 참여` : "" }}</span>
   </header>
   <main class="studio">
@@ -220,7 +220,6 @@ header {
   max-width: none;
   padding: 0 28px;
   h1 { font-size: 18px; letter-spacing: 0.04em; }
-  small { margin-left: 10px; font-size: 13px; font-weight: 400; letter-spacing: 0; color: $muted; }
 }
 
 .studio {
@@ -360,7 +359,6 @@ header {
 
 @media (max-width: $mobile) {
   header { padding: 0 14px; }
-  header small { display: none; }
   .studio { height: auto; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 12px 24px; }
   .stage { grid-column: 1 / -1; height: auto; aspect-ratio: 3 / 4; max-height: 72svh; }
   .match { height: auto; aspect-ratio: 3 / 4; }
