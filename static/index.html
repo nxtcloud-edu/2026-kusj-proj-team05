@@ -8,39 +8,39 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header>
+  <header class="wide">
     <h1>닮은꼴 정치인 찾기</h1>
+    <span class="muted" id="total"></span>
   </header>
-  <main>
-    <div class="layout">
-      <section class="panel">
-        <h2>카메라</h2>
-        <div class="stage" id="stage">
-          <video id="video" playsinline muted></video>
-          <img class="shot hidden" id="shot" alt="">
-          <div class="box hidden" id="box"></div>
-          <div class="count hidden" id="count"></div>
-        </div>
-        <div class="row">
-          <input id="name" placeholder="이름 (선택)" maxlength="20" autocomplete="off" style="flex:1;min-width:140px">
-        </div>
-        <div class="row">
-          <button id="snap" disabled>사진 찍기</button>
-          <select id="camera" class="hidden" title="카메라 선택"></select>
-          <button id="retry" class="secondary hidden">다시 찍기</button>
-          <label class="secondary"><input type="file" id="file" accept="image/*" class="hidden"><span style="cursor:pointer;text-decoration:underline;font-size:14px">사진 파일로 하기</span></label>
-        </div>
-        <div class="msg" id="msg">카메라를 켜는 중...</div>
-      </section>
-      <section class="panel">
+  <main class="studio">
+    <section class="stage" id="stage">
+      <video id="video" playsinline muted></video>
+      <img class="shot hidden" id="shot" alt="">
+      <div class="box hidden" id="box"></div>
+      <div class="count hidden" id="count"></div>
+      <div class="hud top">
+        <span class="msg" id="msg">카메라를 켜는 중...</span>
+        <select id="camera" class="hidden" title="카메라 선택"></select>
+      </div>
+      <div class="hud bottom">
+        <input id="name" placeholder="이름 (선택)" maxlength="20" autocomplete="off">
+        <button id="snap" disabled>사진 찍기</button>
+        <button id="retry" class="hidden">다시 찍기</button>
+        <label class="link"><input type="file" id="file" accept="image/*" class="hidden"><span>사진 파일로 하기</span></label>
+      </div>
+    </section>
+    <aside class="side">
+      <section>
         <h2>결과</h2>
         <div id="result" class="result-card">
-          <div class="msg">이름을 적고 사진을 찍으면 닮은 정치인을 찾아 랭킹에 올려 드려요.</div>
+          <div class="muted">이름을 적고 사진을 찍으면 닮은 정치인을 찾아 랭킹에 올려 드려요.</div>
         </div>
-        <h2 style="margin-top:24px">랭킹</h2>
+      </section>
+      <section class="board">
+        <h2>랭킹</h2>
         <div id="leaderboard"></div>
       </section>
-    </div>
+    </aside>
   </main>
   <script type="module">
     import { setupCamera, capture, fileToDataURL, sleep } from "/static/camera.js";
@@ -70,7 +70,7 @@
     function placeBox([x, y, w, h], mirrored) {
       const W = shot.clientWidth, H = shot.clientHeight;
       const iw = shot.naturalWidth, ih = shot.naturalHeight;
-      const k = Math.min(W / iw, H / ih);
+      const k = (mirrored ? Math.max : Math.min)(W / iw, H / ih);
       const dw = iw * k, dh = ih * k, ox = (W - dw) / 2, oy = (H - dh) / 2;
       const left = mirrored ? 1 - x - w : x;
       Object.assign(box.style, {
@@ -105,14 +105,15 @@
               <td class="score">${e.score}%</td>
             </tr>`).join("")}
           </tbody>
-        </table>
-        <div class="msg">총 ${total}명 참여</div>` : '<div class="msg">아직 기록이 없습니다.</div>';
+        </table>` : '<div class="muted">아직 기록이 없습니다.</div>';
+      $("total").textContent = total ? `${total}명 참여` : "";
     }
 
     async function run(image, mirrored) {
       shot.src = image;
       await shot.decode().catch(() => {});
       shot.style.transform = mirrored ? "scaleX(-1)" : "none";
+      shot.style.objectFit = mirrored ? "cover" : "contain";
       shot.classList.remove("hidden");
       video.classList.add("hidden");
       $("snap").classList.add("hidden");
