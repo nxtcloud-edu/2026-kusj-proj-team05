@@ -13,12 +13,12 @@ This repository is for the Korea University Sejong AI Team Project - Team 05.
 | --- | --- |
 | 얼굴 검출 | OpenCV YuNet (`face_detection_yunet_2023mar.onnx`) |
 | 얼굴 임베딩 | ArcFace ResNet-50 (insightface `buffalo_l` 의 `w600k_r50.onnx`), 정렬한 112×112 얼굴, 512차원 정규화 벡터 |
-| 외모 임베딩 | CLIP ViT-L/14 이미지 인코더, 얼굴 크기의 1.2배로 자른 머리 영역과 그 좌우반전의 평균, 768차원 정규화 벡터 |
+| 외모 임베딩 | CLIP ViT-L/14 이미지 인코더, 머리 영역, 768차원 정규화 벡터 |
 | 매핑 모델 | 학습된 잔차 MLP 가 얼굴 임베딩을 정치인 임베딩 공간으로 변환 |
 | 촬영 | 3초 카운트다운 동안 찍은 프레임을 미리 서버로 보내 분석해 두고, 셔터 뒤에는 마지막 사진만 분석해 합침 |
-| 같은 사람 인식 | 얼굴 임베딩이 이전 참여자와 `SAME_PERSON_THRESHOLD` 이상 비슷하면 같은 사람으로 보고 이전 촬영과 평균해 판단하고, 랭킹도 새로 추가하지 않고 그 사람의 기존 기록을 갱신. 서버 메모리에만 두고 파일로 저장하지 않음 |
-| 닮은꼴 검색 | 얼굴 유사도와 외모 유사도를 각각 표준화해 더한 점수가 가장 높은 정치인. 같은 사람은 이전 결과보다 확실히 더 닮은 후보가 나올 때만 바뀜 |
-| 랭킹 | 참여자별 이름, 닮은 정치인, 유사도를 `data/leaderboard.json` 에 저장하고 유사도 순으로 정렬 |
+| 같은 사람 인식 | 이전 참여자와 얼굴이 같으면 이전 촬영과 합쳐 판단하고 랭킹 기록을 갱신 |
+| 닮은꼴 검색 | 얼굴 유사도와 외모 유사도를 표준화해 더한 점수가 가장 높은 정치인 |
+| 랭킹 | 참여자별 이름, 닮은 정치인, 유사도를 유사도 순으로 정렬 |
 
 사진 속 얼굴이 여러 개면 가장 큰 얼굴 하나만 사용합니다. 학습된 모델이 없으면 변환 없이 기본 닮은꼴 결과를 보여 줍니다.
 
@@ -36,10 +36,7 @@ f(x) = normalize(x + W2 · relu(W1 · x + b1) + b2)
 | 지식 증류 | 정치인 임베딩 주변 노이즈와 여러 정치인을 섞은 가상 얼굴 | 사전학습 모델의 순위 분포를 따라가게 함 |
 | 임베딩 정규화 | 지식 증류와 같은 데이터 | 변환된 벡터가 원래 위치에서 멀어지지 않게 함 |
 
-라벨 데이터와 유사도가 `--exclude` 이상인 가상 얼굴은 라벨과 충돌하지 않도록 증류 데이터에서 뺍니다.
-마지막 층을 0으로 초기화해서 학습 전에는 항등 함수로 동작합니다.
-학습이 끝나면 검증셋의 라벨 정확도, 노이즈 정확도, 사전학습 모델과의 순위 일관성을 출력하고, 가중치를 `data/model/mapper.npz` 로 저장합니다.
-서버는 PyTorch 없이 NumPy 로 이 가중치를 읽어 추론하고, 파일이 바뀌면 자동으로 다시 읽습니다.
+가중치는 `data/model/mapper.npz` 로 저장되고, 서버가 NumPy 로 읽어 추론합니다.
 
 ```bash
 python train.py
@@ -71,9 +68,6 @@ python train.py --epochs 3000 --aug 25
 | 위키데이터 | 키 없이 사용 | 사진이 등록된 역대 국회의원 |
 | CSV 파일 | `--csv` 옵션 | 직접 만든 인물 목록 |
 
-키 없이 Open API 를 호출하면 맨 앞 5건만 받을 수 있어서, 키가 없으면 위키데이터를 씁니다.
-[teampopong/data-assembly](https://github.com/teampopong/data-assembly) 의 사진 주소(`assembly.go.kr/photo/...`)는 현재 접속되지 않습니다.
-
 CSV 는 `name, photo` 열이 필수이고 `id, party, district` 열은 선택입니다. `photo` 에는 URL 이나 로컬 경로를 넣습니다.
 
 ```csv
@@ -100,14 +94,14 @@ python build_db.py --source local
 uvicorn app:app --host 0.0.0.0 --port 8000
 ```
 
-`build_db.py` 는 위 예시 가운데 하나만 실행하면 됩니다. 얼굴 모델은 처음 실행할 때 `models/` 에, 외모 모델은 Hugging Face 캐시에 자동으로 내려받습니다. GPU 가 있으면 외모 임베딩을 GPU 에서 계산합니다.
+`build_db.py` 는 위 예시 가운데 하나만 실행하면 됩니다. 모델은 처음 실행할 때 자동으로 내려받습니다.
 
 | 주소 | 용도 |
 | --- | --- |
 | `http://localhost:8000/` | 닮은꼴 찾기와 랭킹 |
 | `http://localhost:8000/admin` | 학습 데이터 관리와 모델 학습 |
 
-브라우저는 `localhost` 나 HTTPS 주소에서만 카메라를 켤 수 있습니다. 다른 기기에서 접속하려면 HTTPS 를 설정해야 합니다.
+카메라는 `localhost` 나 HTTPS 주소에서만 켜집니다.
 
 ### build_db.py 옵션
 
@@ -135,19 +129,19 @@ uvicorn app:app --host 0.0.0.0 --port 8000
 python -m pytest
 ```
 
-GitHub Actions 가 push 와 pull request 마다 컴파일 검사와 테스트를 실행하고, 통과하면 컨테이너 이미지가 빌드되는지 확인합니다.
+GitHub Actions 가 push 마다 테스트와 이미지 빌드를 확인합니다.
 
 ### 배포
 
-AWS us-east-1 에 배포합니다. EC2 에서 Docker 로 앱을 돌리고 CloudFront 로 HTTPS 를 붙입니다. 랭킹은 DynamoDB, 로그와 알람은 CloudWatch 를 씁니다. 템플릿은 `infra/` 에 있습니다.
-
-`main` 에 push 하면 CI 통과 후 서버가 2분 안에 자동으로 다시 배포합니다.
-
-인스턴스를 켤 때는 CloudFront 원본 주소도 함께 갱신되도록 아래 스크립트를 씁니다.
-
-```bash
-python infra/start.py --profile <AWS 프로필>
 ```
+브라우저 ── HTTPS ──> CloudFront ── HTTP :80 ──> EC2 kusj-dl-01-ec2 (Docker: uvicorn :8000)
+                                                    │
+                       DynamoDB 랭킹 <───────────────┤
+                       CloudWatch Logs ─> 지표 필터 ─> 알람, 대시보드
+GitHub main ── CI 통과 ──> EC2 배포 타이머가 2분마다 확인 후 재배포
+```
+
+인스턴스를 켤 때는 CloudFront 원본 주소도 갱신되도록 `python infra/start.py --profile <AWS 프로필>` 을 씁니다.
 
 ## 프로젝트 디렉터리 구조
 
@@ -165,12 +159,7 @@ python infra/start.py --profile <AWS 프로필>
 ├── requirements.txt
 ├── Dockerfile          서버 컨테이너 이미지
 ├── compose.yaml        컨테이너 실행 설정
-├── infra/
-│   ├── edge.yaml       CloudFront CloudFormation 템플릿
-│   ├── ops.yaml        DynamoDB, 로그, 지표, 알람, 대시보드 템플릿
-│   ├── deploy.sh       서버의 자동 배포 스크립트
-│   ├── start.py        인스턴스 시작과 CloudFront 원본 갱신
-│   └── kusj-dl-01-face-deploy.*  자동 배포 systemd 서비스와 타이머
+├── infra/              AWS 템플릿과 배포 스크립트
 ├── static/
 │   ├── index.html      닮은꼴 찾기와 랭킹 화면
 │   ├── admin.html      학습 데이터 관리와 학습 화면
@@ -200,8 +189,8 @@ python infra/start.py --profile <AWS 프로필>
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| POST | `/api/frames` | `{session, image}` 카운트다운 중 프레임을 받아 백그라운드에서 미리 분석. 한 세션에 최대 4장, 2분 뒤 만료 |
-| POST | `/api/match` | `{image, name, record?, session?}` 얼굴 위치, 가장 닮은 정치인, 랭킹 기록과 순위, 기존 기록 갱신 여부(`updated`) 반환. `session` 을 주면 미리 분석한 프레임을 함께 사용. 기록할 때는 `name` 필수, `record: false` 면 기록하지 않음 |
+| POST | `/api/frames` | `{session, image}` 카운트다운 중 프레임 미리 분석 |
+| POST | `/api/match` | `{image, name, record?, session?}` 가장 닮은 정치인과 랭킹 순위 |
 | GET | `/api/leaderboard` | 유사도 순 랭킹과 전체 참여 수 |
 | GET | `/api/politicians?q=` | 정치인 검색 (최대 50명) |
 | GET | `/api/admin/groups` | 학습 데이터 목록 |
@@ -212,7 +201,7 @@ python infra/start.py --profile <AWS 프로필>
 | GET | `/api/admin/train` | 학습 상태, 로그, 모델 지표 |
 | POST | `/api/admin/train` | 학습 시작 |
 | DELETE | `/api/admin/leaderboard/{id}` | 랭킹 기록 삭제 |
-| DELETE | `/api/admin/leaderboard` | 랭킹 초기화, 같은 사람 기억도 함께 삭제 |
+| DELETE | `/api/admin/leaderboard` | 랭킹 초기화 |
 
 관리 API 는 `ADMIN_PASSWORD` 를 설정했다면 `X-Admin-Password` 헤더가 필요합니다.
 
@@ -242,13 +231,6 @@ python infra/start.py --profile <AWS 프로필>
 - summary 는 명령형 현재 시제로 쓰고, 첫 글자를 대문자로 쓰지 않으며, 끝에 마침표를 붙이지 않습니다.
 - body 에는 무엇을 왜 바꿨는지 적습니다. `docs` 를 제외한 커밋에는 body 를 씁니다.
 - 호환성이 깨지는 변경은 footer 에 `BREAKING CHANGE: <설명>` 을 적습니다.
-
-```
-feat: add webcam lookalike matching
-
-Detect the largest face with YuNet and compare SFace embeddings
-against the politician database to return the top matches.
-```
 
 ### 코드
 
