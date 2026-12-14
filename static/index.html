@@ -117,6 +117,7 @@
     }
 
     async function run(image, mirrored) {
+      box.classList.add("hidden");
       shot.src = image;
       await shot.decode().catch(() => {});
       shot.style.transform = mirrored ? "scaleX(-1)" : "none";
