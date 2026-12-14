@@ -15,7 +15,7 @@ RECOGNIZER_FILE = "w600k_r50.onnx"
 RECOGNIZER_ARCHIVE = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
 DETECT_RETRIES = [(0.25, 640), (0.5, 480), (0.25, 960)]
 FACE_VIEWS = [(0, 1.0), (-5, 1.0), (5, 1.0), (0, 0.94), (0, 1.06)]
-HEAD_SIZES = (1.1, 1.2, 1.3)
+HEAD_SIZES = (1.2,)
 ARCFACE_TEMPLATE = np.array(
     [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]],
     np.float32,
