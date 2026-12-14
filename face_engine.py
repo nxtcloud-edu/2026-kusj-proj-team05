@@ -12,6 +12,7 @@ DETECTOR_FILE = "face_detection_yunet_2023mar.onnx"
 DETECTOR_URL = f"https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/{DETECTOR_FILE}"
 RECOGNIZER_FILE = "w600k_r50.onnx"
 RECOGNIZER_ARCHIVE = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
+DETECT_RETRIES = [(0.25, 640), (0.5, 480), (0.25, 960)]
 ARCFACE_TEMPLATE = np.array(
     [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]],
     np.float32,
@@ -52,19 +53,34 @@ class FaceEngine:
             raise ValueError("이미지를 읽을 수 없습니다")
         return img
 
-    def detect(self, img):
+    def find(self, img):
         h, w = img.shape[:2]
-        scale = 1.0
-        if max(h, w) > 1280:
-            scale = 1280 / max(h, w)
-            img = cv2.resize(img, (int(w * scale), int(h * scale)))
-            h, w = img.shape[:2]
         self.detector.setInputSize((w, h))
         _, faces = self.detector.detect(img)
         if faces is None or len(faces) == 0:
-            return img, None
-        face = max(faces, key=lambda f: f[2] * f[3])
-        return img, face
+            return None
+        return max(faces, key=lambda f: f[2] * f[3])
+
+    def detect(self, img):
+        h, w = img.shape[:2]
+        if max(h, w) > 1280:
+            k = 1280 / max(h, w)
+            img = cv2.resize(img, (int(w * k), int(h * k)))
+            h, w = img.shape[:2]
+        face = self.find(img)
+        if face is not None:
+            return img, face
+        for pad, size in DETECT_RETRIES:
+            p = int(max(h, w) * pad)
+            padded = cv2.copyMakeBorder(img, p, p, p, p, cv2.BORDER_CONSTANT, value=0)
+            k = size / max(padded.shape[:2])
+            face = self.find(cv2.resize(padded, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
+            if face is not None:
+                face = face.copy()
+                face[:14] /= k
+                face[[0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]] -= p
+                return img, face
+        return img, None
 
     @staticmethod
     def align(img, face):
