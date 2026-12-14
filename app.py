@@ -25,6 +25,7 @@ from visitors import Visitors, unit
 
 ROOT = Path(__file__).parent
 DATA_DIR = ROOT / "data"
+WEB_DIR = ROOT / "frontend" / ".output" / "public"
 MODEL_DIR = DATA_DIR / "model"
 TRAIN_LOG = MODEL_DIR / "train.log"
 LEADERBOARD_FILE = DATA_DIR / "leaderboard.json"
@@ -402,17 +403,13 @@ def start_train():
 
 
 app.mount("/photos", StaticFiles(directory=DATA_DIR / "photos"), name="photos")
-app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+app.mount("/_nuxt", StaticFiles(directory=WEB_DIR / "_nuxt", check_dir=False), name="web")
 
 
 NO_CACHE = {"Cache-Control": "no-cache"}
 
 
 @app.get("/")
-def index():
-    return FileResponse(ROOT / "static" / "index.html", headers=NO_CACHE)
-
-
 @app.get("/admin")
-def admin():
-    return FileResponse(ROOT / "static" / "admin.html", headers=NO_CACHE)
+def page():
+    return FileResponse(WEB_DIR / "index.html", headers=NO_CACHE)
