@@ -19,6 +19,7 @@ import dataset
 from appearance import AppearanceEncoder
 from face_engine import FaceEngine
 from mapper import Mapper
+from visitors import Visitors, unit
 
 ROOT = Path(__file__).parent
 DATA_DIR = ROOT / "data"
@@ -30,6 +31,7 @@ LEADERBOARD_SIZE = int(os.environ.get("LEADERBOARD_SIZE", "20"))
 APPEARANCE_WEIGHT = float(os.environ.get("APPEARANCE_WEIGHT", "1"))
 APPEARANCE_FILE = DATA_DIR / "appearance.npy"
 MAX_FRAMES = 4
+SAME_PERSON_THRESHOLD = float(os.environ.get("SAME_PERSON_THRESHOLD", "0.4"))
 
 engine = FaceEngine()
 politicians = json.loads((DATA_DIR / "politicians.json").read_text(encoding="utf-8"))
@@ -38,6 +40,7 @@ looks = np.load(APPEARANCE_FILE) if APPEARANCE_WEIGHT > 0 and APPEARANCE_FILE.ex
 appearance = AppearanceEncoder() if looks is not None else None
 by_id = {p["id"]: i for i, p in enumerate(politicians)}
 mapper = Mapper(MODEL_DIR)
+visitors = Visitors(SAME_PERSON_THRESHOLD)
 lock = threading.Lock()
 training = {"proc": None}
 
@@ -65,14 +68,15 @@ def standardize(sims):
     return (sims - sims.mean()) / (sims.std() + 1e-9)
 
 
-def unit(v):
-    return v / (np.linalg.norm(v) + 1e-9)
+def describe(faces):
+    feat = unit(np.mean([f["feat"] for f in faces], 0))
+    look = unit(appearance.encode_mean([f["heads"] for f in faces]).mean(0)) if looks is not None else None
+    return feat, look
 
 
-def similarity(faces):
-    score = standardize(embeddings @ mapper(unit(np.mean([f["feat"] for f in faces], 0))))
-    if looks is not None:
-        look = unit(appearance.encode_mean([f["heads"] for f in faces]).mean(0))
+def similarity(feat, look):
+    score = standardize(embeddings @ mapper(feat))
+    if look is not None:
         score = score + APPEARANCE_WEIGHT * standardize(looks @ look)
     return score
 
@@ -168,8 +172,14 @@ def match(body: MatchIn):
         raise HTTPException(422, "얼굴을 찾지 못했습니다")
     faces = [face] + [f for f in (engine.analyze(decode_or_400(x)) for x in body.frames[:MAX_FRAMES]) if f is not None]
     mapper.reload()
-    sims = similarity(faces)
-    best = int(np.argmax(sims))
+    feat, look = describe(faces)
+    if body.record:
+        person, feat, look = visitors.recall(feat, look)
+        sims = similarity(feat, look)
+        best = visitors.choose(person, sims)
+    else:
+        sims = similarity(feat, look)
+        best = int(np.argmax(sims))
     box = face["box"]
     p = politicians[best]
     result = {"id": p["id"], "name": p["name"], "party": p["party"], "photo": p["photo"], "score": to_percent(float(sims[best]))}
@@ -212,6 +222,7 @@ def clear_leaderboard():
     with lock:
         leaderboard.clear()
         save_leaderboard()
+    visitors.clear()
     return {"ok": True}
 
 

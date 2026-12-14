@@ -15,7 +15,9 @@ This repository is for the Korea University Sejong AI Team Project - Team 05.
 | 얼굴 임베딩 | ArcFace ResNet-50 (insightface `buffalo_l` 의 `w600k_r50.onnx`), 정렬한 112×112 얼굴, 512차원 정규화 벡터 |
 | 외모 임베딩 | CLIP ViT-L/14 이미지 인코더, 머리까지 포함한 얼굴 영역, 768차원 정규화 벡터 |
 | 매핑 모델 | 학습된 잔차 MLP 가 얼굴 임베딩을 정치인 임베딩 공간으로 변환 |
-| 닮은꼴 검색 | 얼굴 유사도와 외모 유사도를 각각 표준화해 더한 점수가 가장 높은 정치인 |
+| 촬영 | 카운트다운 동안 찍은 프레임까지 함께 보내고, 각 얼굴은 회전, 크기, 좌우반전을 준 여러 시점의 임베딩을 평균 |
+| 같은 사람 인식 | 얼굴 임베딩이 이전 참여자와 `SAME_PERSON_THRESHOLD` 이상 비슷하면 같은 사람으로 보고 이전 촬영과 평균해 판단. 서버 메모리에만 두고 파일로 저장하지 않음 |
+| 닮은꼴 검색 | 얼굴 유사도와 외모 유사도를 각각 표준화해 더한 점수가 가장 높은 정치인. 같은 사람은 이전 결과보다 확실히 더 닮은 후보가 나올 때만 바뀜 |
 | 랭킹 | 찍은 결과를 이름, 닮은 정치인, 유사도로 `data/leaderboard.json` 에 저장하고 유사도 순으로 정렬 |
 
 사진 속 얼굴이 여러 개면 가장 큰 얼굴 하나만 사용합니다. 학습된 모델이 없으면 변환 없이 기본 닮은꼴 결과를 보여 줍니다.
@@ -121,6 +123,7 @@ uvicorn app:app --host 0.0.0.0 --port 8000
 | `ADMIN_PASSWORD` | 없음 | 관리 페이지 비밀번호. 없으면 서버 컴퓨터(localhost)에서만 관리 가능 |
 | `LEADERBOARD_SIZE` | `20` | 랭킹에 보여 줄 기록 수 |
 | `APPEARANCE_WEIGHT` | `1` | 외모 유사도 반영 비율. `0` 이면 얼굴 유사도만 사용 |
+| `SAME_PERSON_THRESHOLD` | `0.4` | 같은 사람으로 볼 얼굴 임베딩 코사인 유사도 |
 
 ### 테스트
 
@@ -137,6 +140,7 @@ GitHub Actions 가 push 와 pull request 마다 컴파일 검사와 테스트를
 ├── app.py              FastAPI 서버, 매칭/관리/학습 API
 ├── face_engine.py      얼굴 검출, 정렬, 얼굴 임베딩, 모델 자동 다운로드
 ├── appearance.py       외모 임베딩 (CLIP)
+├── visitors.py         같은 사람 인식과 결과 유지
 ├── mapper.py           학습된 매핑 모델 NumPy 추론
 ├── train.py            매핑 모델 학습 (PyTorch)
 ├── dataset.py          학습 데이터 폴더 관리
@@ -182,7 +186,7 @@ GitHub Actions 가 push 와 pull request 마다 컴파일 검사와 테스트를
 | GET | `/api/admin/train` | 학습 상태, 로그, 모델 지표 |
 | POST | `/api/admin/train` | 학습 시작 |
 | DELETE | `/api/admin/leaderboard/{id}` | 랭킹 기록 삭제 |
-| DELETE | `/api/admin/leaderboard` | 랭킹 초기화 |
+| DELETE | `/api/admin/leaderboard` | 랭킹 초기화, 같은 사람 기억도 함께 삭제 |
 
 관리 API 는 `ADMIN_PASSWORD` 를 설정했다면 `X-Admin-Password` 헤더가 필요합니다.
 
