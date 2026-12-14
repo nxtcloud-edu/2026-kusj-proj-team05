@@ -101,6 +101,16 @@ def background(P, n, rng):
     return x / np.linalg.norm(x, axis=1, keepdims=True)
 
 
+def export_weights(model):
+    state = {k: v.detach().cpu().numpy() for k, v in model.state_dict().items()}
+    return {
+        "w1": state["fc1.weight"].T,
+        "b1": state["fc1.bias"],
+        "w2": state["fc2.weight"].T,
+        "b2": state["fc2.bias"],
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--epochs", type=int, default=1500)
@@ -196,13 +206,7 @@ def main():
         after = (model(t(x_bg_val)) @ Pt.T).argmax(1)
         consistency = float((before == after).float().mean().item())
 
-    state = {k: v.detach().cpu().numpy() for k, v in model.state_dict().items()}
-    weights = {
-        "w1": state["fc1.weight"].T,
-        "b1": state["fc1.bias"],
-        "w2": state["fc2.weight"].T,
-        "b2": state["fc2.bias"],
-    }
+    weights = export_weights(model)
     info = {
         "trained_at": int(time.time()),
         "database": fingerprint(P),
