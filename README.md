@@ -16,6 +16,7 @@ This repository is for the Korea University Sejong AI Team Project - Team 05.
 | 외모 임베딩 | CLIP ViT-L/14 이미지 인코더, 얼굴 크기의 1.2배로 자른 머리 영역과 그 좌우반전의 평균, 768차원 정규화 벡터 |
 | 매핑 모델 | 학습된 잔차 MLP 가 얼굴 임베딩을 정치인 임베딩 공간으로 변환 |
 | 촬영 | 3초 카운트다운 동안 1초마다 찍은 프레임을 바로 서버로 보내 미리 분석해 두고, 셔터 뒤에는 마지막 사진만 분석해 합침. 외모 임베딩은 첫 프레임에서 한 번만 계산. 셔터 시점까지 분석을 시작하지 못한 프레임은 건너뛰어 느린 서버에서도 대기 시간이 늘지 않음. 각 얼굴은 회전, 크기, 좌우반전을 준 여러 시점의 임베딩을 평균 |
+| 모바일 | 좁은 화면에서는 카메라를 위에 크게, 그 아래에 정치인 사진과 결과를 반씩, 맨 아래에 랭킹을 둠. 카카오톡 인앱 브라우저는 외부 브라우저로 다시 열고, 카메라 API 가 없는 다른 인앱 브라우저에서는 휴대폰 카메라 앱으로 찍어 올리게 함 |
 | 같은 사람 인식 | 얼굴 임베딩이 이전 참여자와 `SAME_PERSON_THRESHOLD` 이상 비슷하면 같은 사람으로 보고 이전 촬영과 평균해 판단하고, 랭킹도 새로 추가하지 않고 그 사람의 기존 기록을 갱신. 서버 메모리에만 두고 파일로 저장하지 않음 |
 | 닮은꼴 검색 | 얼굴 유사도와 외모 유사도를 각각 표준화해 더한 점수가 가장 높은 정치인. 같은 사람은 이전 결과보다 확실히 더 닮은 후보가 나올 때만 바뀜 |
 | 랭킹 | 참여자별 이름, 닮은 정치인, 유사도를 `data/leaderboard.json` 에 저장하고 유사도 순으로 정렬 |
@@ -155,18 +156,25 @@ GitHub main ── CI 통과 ──> EC2 배포 타이머가 2분마다 확인 �
 | HTTPS | `infra/edge.yaml` 스택 `kusj-dl-01-face-edge`. CloudFront, 정적 파일과 API 모두 캐시하지 않고 원본으로 전달 |
 | 랭킹 | `infra/ops.yaml` 스택 `kusj-dl-01-face-ops` 의 DynamoDB 테이블 `kusj-dl-01-face-leaderboard`. 인스턴스 역할로 접근 |
 | 로그와 지표 | 컨테이너 로그를 로그 그룹 `kusj-dl-01-face-app` 으로 보내고, 매칭마다 남기는 JSON 로그에서 지표 필터로 처리 시간, 매칭 수, 서버 오류 지표를 만듦 |
-| 알람 | 느린 매칭(p90 8초 초과), 서버 오류, CloudFront 5xx, EC2 상태 검사 |
+| 알람 | 느린 매칭(p90 8초 초과), 서버 오류, CloudFront 5xx, EC2 상태 검사. 상태가 바뀌면 SNS 주제 `kusj-dl-01-face-alarms` 로 알림 |
 | 대시보드 | CloudWatch 대시보드 `kusj-dl-01-face`. 매칭 수, 처리 시간 p50/p90, 오류, CloudFront 요청, EC2 CPU, 최근 매칭 로그 |
 | 자동 배포 | GitHub Actions 가 테스트와 이미지 빌드를 확인하고, 서버의 `kusj-dl-01-face-deploy.timer` 가 2분마다 `main` 을 확인해 모든 검사가 통과한 새 커밋만 받아 다시 빌드 |
 | 비밀 값 | 서버의 `.env` 에 `ADMIN_PASSWORD` |
 
-계정 정책상 새로 만든 리소스에는 소유자 태그가 1분쯤 뒤에 붙고, 그 전에는 추가 설정을 바꿀 수 없습니다. 그래서 운영 스택은 두 단계로 만듭니다.
+계정 정책상 새로 만든 리소스에는 소유자 태그가 1분쯤 뒤에 붙고, 그 전에는 추가 설정을 바꾸거나 읽을 수 없습니다. 그래서 알림용 SNS 주제는 CLI 로 먼저 만들고, 운영 스택은 두 단계로 만듭니다.
 
 ```bash
+aws sns create-topic --name kusj-dl-01-face-alarms
 aws cloudformation deploy --stack-name kusj-dl-01-face-ops --template-file infra/ops.yaml \
-  --parameter-overrides InstanceId=<인스턴스 ID> DistributionId=<배포 ID> Stage=base
+  --parameter-overrides InstanceId=<인스턴스 ID> DistributionId=<배포 ID> AlarmTopicArn=<주제 ARN> Stage=base
 aws cloudformation deploy --stack-name kusj-dl-01-face-ops --template-file infra/ops.yaml \
-  --parameter-overrides InstanceId=<인스턴스 ID> DistributionId=<배포 ID> Stage=full
+  --parameter-overrides InstanceId=<인스턴스 ID> DistributionId=<배포 ID> AlarmTopicArn=<주제 ARN> Stage=full
+```
+
+알림을 메일로 받으려면 주제를 구독하고 받은 메일에서 확인을 누릅니다.
+
+```bash
+aws sns subscribe --topic-arn <주제 ARN> --protocol email --notification-endpoint <메일 주소>
 ```
 
 서버를 처음 준비할 때:
