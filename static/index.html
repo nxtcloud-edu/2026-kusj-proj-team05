@@ -29,6 +29,9 @@
         <label class="link" id="fileLabel"><input type="file" id="file" accept="image/*" class="hidden"><span>사진 파일로 하기</span></label>
       </div>
     </section>
+    <section class="match" id="match">
+      <div class="muted">닮은 정치인이 여기에 나와요</div>
+    </section>
     <aside class="side">
       <section>
         <h2>결과</h2>
@@ -88,15 +91,13 @@
 
     function renderResult(data) {
       const r = data.result;
+      $("match").innerHTML = `<img src="${escapeHTML(r.photo)}" alt="${escapeHTML(r.name)}">`;
       $("result").innerHTML = `
-        <img src="${escapeHTML(r.photo)}" alt="">
-        <div>
-          <div class="who">${escapeHTML(data.entry.name)} 님은</div>
-          <div class="politician">${escapeHTML(r.name)}</div>
-          <div class="sub">${escapeHTML(r.party)}</div>
-          <div class="score">유사도 ${r.score}%</div>
-          <div class="place">전체 ${data.total}명 중 ${data.rank}위</div>
-        </div>`;
+        <div class="who">${escapeHTML(data.entry.name)} 님은</div>
+        <div class="politician">${escapeHTML(r.name)}</div>
+        <div class="sub">${escapeHTML(r.party)}</div>
+        <div class="score">유사도 ${r.score}%</div>
+        <div class="place">전체 ${data.total}명 중 ${data.rank}위</div>`;
     }
 
     async function loadLeaderboard(highlight) {
