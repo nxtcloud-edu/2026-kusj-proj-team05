@@ -11,6 +11,7 @@ import torch.nn.functional as F
 
 from dataset import list_groups
 from face_engine import FaceEngine
+from mapper import fingerprint
 
 ROOT = Path(__file__).parent
 DATA_DIR = ROOT / "data"
@@ -192,6 +193,7 @@ def main():
     }
     info = {
         "trained_at": int(time.time()),
+        "database": fingerprint(P),
         "groups": len({int(s) for s in source}),
         "samples": int(len(x_lab)),
         "val_accuracy": round(val_acc, 4),

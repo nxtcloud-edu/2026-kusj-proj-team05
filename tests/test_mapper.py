@@ -2,7 +2,7 @@ import json
 
 import numpy as np
 
-from mapper import Mapper
+from mapper import Mapper, fingerprint
 
 
 def unit(rng, n, dim=128):
@@ -55,3 +55,33 @@ def test_reload_picks_up_info_and_removal(tmp_path):
     (tmp_path / "mapper.npz").unlink()
     m.reload()
     assert m.weights is None and m.info == {}
+
+
+def save_weights(path, dim, rng, info=None):
+    np.savez(
+        path / "mapper.npz",
+        w1=rng.normal(size=(dim, 8)).astype(np.float32),
+        b1=np.zeros(8, np.float32),
+        w2=rng.normal(size=(8, dim)).astype(np.float32),
+        b2=np.zeros(dim, np.float32),
+    )
+    if info is not None:
+        (path / "info.json").write_text(json.dumps(info), encoding="utf-8")
+
+
+def test_weights_for_another_dimension_are_ignored(tmp_path):
+    rng = np.random.default_rng(3)
+    save_weights(tmp_path, 128, rng, {"trained_at": 1})
+    db = unit(rng, 10, dim=512)
+    mapper = Mapper(tmp_path, db)
+    assert mapper.weights is None
+    assert mapper.info["stale"] is True
+    assert np.allclose(mapper(db), db)
+
+
+def test_weights_for_another_database_are_ignored(tmp_path):
+    rng = np.random.default_rng(4)
+    old_db, new_db = unit(rng, 10), unit(rng, 10)
+    save_weights(tmp_path, 128, rng, {"trained_at": 1, "database": fingerprint(old_db)})
+    assert Mapper(tmp_path, new_db).weights is None
+    assert Mapper(tmp_path, old_db).weights is not None

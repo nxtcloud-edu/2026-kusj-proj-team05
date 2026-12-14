@@ -258,6 +258,7 @@
 
     function describeModel(m) {
       if (!m || !m.trained_at) return "학습된 모델 없음 (기본 모델 사용 중)";
+      if (m.stale) return "정치인 DB가 바뀌어 학습된 모델을 쓰지 않고 있습니다. 다시 학습하세요. (기본 모델 사용 중)";
       const at = new Date(m.trained_at * 1000).toLocaleString();
       return `마지막 학습 ${at} · ${m.groups}개 그룹 ${m.samples}개 샘플 · 라벨 정확도 ${(m.val_accuracy * 100).toFixed(1)}% · 노이즈 정확도 ${(m.noise_accuracy * 100).toFixed(1)}% · 일관성 ${(m.consistency * 100).toFixed(1)}% · ${m.seconds}초 (${m.device})`;
     }
