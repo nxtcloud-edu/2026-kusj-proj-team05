@@ -16,7 +16,7 @@ This repository is for the Korea University Sejong AI Team Project - Team 05.
 | 외모 임베딩 | CLIP ViT-L/14 이미지 인코더, 머리 영역, 768차원 정규화 벡터 |
 | 매핑 모델 | 학습된 잔차 MLP 가 얼굴 임베딩을 정치인 임베딩 공간으로 변환 |
 | 촬영 | 3초 카운트다운 동안 찍은 프레임을 미리 서버로 보내 분석해 두고, 셔터 뒤에는 마지막 사진만 분석해 합침 |
-| 같은 사람 인식 | 이전 참여자와 얼굴이 같으면 이전 촬영과 합쳐 판단하고 랭킹 기록을 갱신 |
+| 같은 사람 인식 | 이전 참여자와 얼굴이 같으면 이전 촬영과 합쳐 판단하고 랭킹 기록을 갱신. 기억은 `worker/data/visitors.npz` 에 저장 |
 | 닮은꼴 검색 | 얼굴 유사도와 외모 유사도를 표준화해 더한 점수가 가장 높은 정치인 |
 | 랭킹 | 참여자별 이름, 닮은 정치인, 유사도를 유사도 순으로 정렬 |
 
@@ -146,7 +146,7 @@ GitHub Actions 가 push 마다 테스트와 이미지 빌드를 확인합니다.
                                                     │  Docker: NestJS api ── HTTP ──> Python AI worker
                        DynamoDB 랭킹 <───────────────┤
                        CloudWatch Logs ─> 지표 필터 ─> 알람, 대시보드
-GitHub main ── CI 통과 ──> EC2 배포 타이머가 2분마다 확인 후 재배포
+GitHub main ── CI 통과 ──> EC2 배포 타이머가 2분마다 확인 후 nginx 뒤에서 블루/그린 교체 (학습 중이면 보류)
 ```
 
 인스턴스를 켤 때는 CloudFront 원본 주소도 갱신되도록 `python infra/start.py --profile <AWS 프로필>` 을 씁니다.
