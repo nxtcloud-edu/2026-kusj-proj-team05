@@ -16,6 +16,30 @@ export async function startCamera(video, deviceId) {
 
 const currentDevice = (video) => video.srcObject?.getVideoTracks()[0]?.getSettings().deviceId;
 
+const rank = (d) => (VIRTUAL_CAMERA.test(d.label) ? 2 : FILTERED_CAMERA.test(d.label) ? 1 : 0);
+
+async function listCameras() {
+  return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+}
+
+async function pickBest(video, cameras) {
+  if (localStorage.getItem(STORAGE_KEY)) return;
+  const active = cameras.find((d) => d.deviceId === currentDevice(video));
+  const best = [...cameras].sort((a, b) => rank(a) - rank(b))[0];
+  if (!best || (active && rank(best) >= rank(active))) return;
+  try {
+    await startCamera(video, best.deviceId);
+  } catch {
+    if (active) await startCamera(video, active.deviceId);
+  }
+}
+
+function fillSelect(video, select, cameras) {
+  select.replaceChildren(...cameras.map((d, i) => new Option(d.label || `카메라 ${i + 1}`, d.deviceId)));
+  select.value = currentDevice(video) ?? "";
+  select.classList.toggle("hidden", cameras.length < 2);
+}
+
 export async function setupCamera(video, select) {
   const saved = localStorage.getItem(STORAGE_KEY);
   try {
@@ -25,16 +49,14 @@ export async function setupCamera(video, select) {
     localStorage.removeItem(STORAGE_KEY);
     await startCamera(video);
   }
-  const cameras = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
-  if (!localStorage.getItem(STORAGE_KEY)) {
-    const rank = (d) => (VIRTUAL_CAMERA.test(d.label) ? 2 : FILTERED_CAMERA.test(d.label) ? 1 : 0);
-    const active = cameras.find((d) => d.deviceId === currentDevice(video));
-    const best = [...cameras].sort((a, b) => rank(a) - rank(b))[0];
-    if (best && active && rank(best) < rank(active)) await startCamera(video, best.deviceId);
-  }
-  select.replaceChildren(...cameras.map((d, i) => new Option(d.label || `카메라 ${i + 1}`, d.deviceId)));
-  select.value = currentDevice(video) ?? "";
-  select.classList.toggle("hidden", cameras.length < 2);
+  const refresh = async () => {
+    const cameras = await listCameras();
+    if (!cameras.some((d) => d.deviceId === currentDevice(video))) localStorage.removeItem(STORAGE_KEY);
+    await pickBest(video, cameras);
+    fillSelect(video, select, cameras);
+  };
+  await refresh();
+  navigator.mediaDevices.addEventListener("devicechange", () => refresh().catch(() => {}));
   select.onchange = async () => {
     localStorage.setItem(STORAGE_KEY, select.value);
     await startCamera(video, select.value);
