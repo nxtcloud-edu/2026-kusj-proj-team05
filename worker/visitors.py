@@ -1,5 +1,7 @@
+import os
 import threading
 from collections import OrderedDict
+from pathlib import Path
 
 import numpy as np
 
@@ -9,13 +11,71 @@ def unit(v):
 
 
 class Visitors:
-    def __init__(self, threshold=0.4, capacity=1000, sticky=0.5):
+    def __init__(self, threshold=0.4, capacity=1000, sticky=0.5, path=None):
         self.threshold = threshold
         self.capacity = capacity
         self.sticky = sticky
         self.people = OrderedDict()
         self.lock = threading.Lock()
         self.next_id = 0
+        self.path = Path(path) if path else None
+        self.stamp = None
+        self.refresh()
+
+    def refresh(self):
+        if self.path is None:
+            return
+        with self.lock:
+            try:
+                stamp = self.path.stat().st_mtime_ns
+            except FileNotFoundError:
+                return
+            if stamp == self.stamp:
+                return
+            with np.load(self.path, allow_pickle=False) as data:
+                self.people = OrderedDict(
+                    (
+                        int(key),
+                        {
+                            "feat": data["feats"][i],
+                            "look": data["looks"][i] if data["has_look"][i] else None,
+                            "count": int(data["counts"][i]),
+                            "choice": None if data["choices"][i] < 0 else int(data["choices"][i]),
+                            "entry": str(data["entries"][i]) or None,
+                        },
+                    )
+                    for i, key in enumerate(data["keys"])
+                )
+                self.next_id = int(data["next_id"])
+            self.stamp = stamp
+
+    def save(self):
+        if self.path is None:
+            return
+        with self.lock:
+            people = list(self.people.values())
+            feat_dim = max((len(p["feat"]) for p in people), default=0)
+            look_dim = max((len(p["look"]) for p in people if p["look"] is not None), default=0)
+            looks = np.zeros((len(people), look_dim), np.float32)
+            for i, p in enumerate(people):
+                if p["look"] is not None:
+                    looks[i] = p["look"]
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_name(self.path.name + ".tmp")
+            with open(tmp, "wb") as f:
+                np.savez(
+                    f,
+                    keys=np.array(list(self.people), np.int64),
+                    feats=np.array([p["feat"] for p in people], np.float32).reshape(len(people), feat_dim),
+                    looks=looks,
+                    has_look=np.array([p["look"] is not None for p in people], bool),
+                    counts=np.array([p["count"] for p in people], np.int64),
+                    choices=np.array([-1 if p["choice"] is None else p["choice"] for p in people], np.int64),
+                    entries=np.array([p["entry"] or "" for p in people], str),
+                    next_id=np.array(self.next_id),
+                )
+            os.replace(tmp, self.path)
+            self.stamp = self.path.stat().st_mtime_ns
 
     def recall(self, feat, look=None):
         with self.lock:

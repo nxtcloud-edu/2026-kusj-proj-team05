@@ -63,3 +63,34 @@ def test_entry_link_follows_the_person():
     assert v.entry(again) == "abc"
     other, _, _ = v.recall(vec(2))
     assert v.entry(other) is None
+
+
+def test_memory_survives_a_restart(tmp_path):
+    path = tmp_path / "visitors.npz"
+    v = Visitors(threshold=0.4, path=path)
+    a, b = vec(0), vec(1)
+    key, _, _ = v.recall(a, look=vec(5, dim=8))
+    v.choose(key, np.array([0.0, 2.0]))
+    v.link(key, "abc")
+    v.recall(b)
+    v.save()
+    w = Visitors(threshold=0.4, path=path)
+    again, feat, look = w.recall(unit(a + 0.1 * vec(2)))
+    assert again == key and w.entry(again) == "abc"
+    assert look is not None and np.allclose(look, vec(5, dim=8))
+    assert w.people[again]["choice"] == 1
+    assert w.recall(vec(3))[0] == 2
+
+
+def test_refresh_picks_up_another_workers_changes(tmp_path):
+    path = tmp_path / "visitors.npz"
+    blue, green = Visitors(path=path), Visitors(path=path)
+    key, _, _ = blue.recall(vec(0))
+    blue.link(key, "abc")
+    blue.save()
+    green.refresh()
+    assert green.entry(key) == "abc"
+    green.clear()
+    green.save()
+    blue.refresh()
+    assert blue.people == {}

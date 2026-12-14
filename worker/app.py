@@ -35,7 +35,7 @@ embeddings = np.load(DATA_DIR / "embeddings.npy")
 looks = np.load(APPEARANCE_FILE) if APPEARANCE_WEIGHT > 0 and APPEARANCE_FILE.exists() else None
 appearance = AppearanceEncoder() if looks is not None else None
 mapper = Mapper(MODEL_DIR, embeddings)
-visitors = Visitors(SAME_PERSON_THRESHOLD)
+visitors = Visitors(SAME_PERSON_THRESHOLD, path=DATA_DIR / "visitors.npz")
 lock = threading.Lock()
 worker = ThreadPoolExecutor(max_workers=1)
 sessions = {}
@@ -213,9 +213,11 @@ def match(body: MatchIn):
     feat, look = describe(faces)
     person = None
     if body.remember:
+        visitors.refresh()
         person, feat, look = visitors.recall(feat, look)
         sims = similarity(feat, look)
         best = visitors.choose(person, sims)
+        visitors.save()
     else:
         sims = similarity(feat, look)
         best = int(np.argmax(sims))
@@ -231,13 +233,16 @@ def match(body: MatchIn):
 
 @app.put("/visitors/{person}/entry")
 def link_visitor(person: int, body: EntryIn):
+    visitors.refresh()
     visitors.link(person, body.entry)
+    visitors.save()
     return {"ok": True}
 
 
 @app.delete("/visitors")
 def clear_visitors():
     visitors.clear()
+    visitors.save()
     return {"ok": True}
 
 
