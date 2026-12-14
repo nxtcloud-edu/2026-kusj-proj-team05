@@ -49,10 +49,6 @@ h2.spaced { margin-top: 28px; }
   padding: 0 28px 28px;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 400px;
 }
-@media (max-width: 960px) {
-  .studio { height: auto; grid-template-columns: 1fr; }
-  .studio .stage, .studio .match { height: auto; aspect-ratio: 3 / 4; }
-}
 
 .stage {
   position: relative;
@@ -236,3 +232,19 @@ select option { background: var(--surface); color: var(--text); }
 }
 
 .hidden { display: none !important; }
+
+@media (max-width: 960px) {
+  header.wide { padding: 0 14px; }
+  .studio { height: auto; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 12px 24px; }
+  .studio .stage { grid-column: 1 / -1; height: auto; aspect-ratio: 3 / 4; max-height: 72svh; }
+  .studio .match { height: auto; aspect-ratio: 3 / 4; }
+  .side { display: contents; }
+  .side > section:first-child { align-self: center; padding: 4px; }
+  .side .board { grid-column: 1 / -1; padding: 8px 0 0; }
+  .result-card .politician { font-size: 26px; }
+  .hud { padding: 12px; gap: 8px; }
+  .hud.bottom { flex-wrap: wrap; padding-top: 48px; }
+  .hud input { flex: 1; width: auto; min-width: 0; max-width: 240px; }
+  .hud button { padding: 12px 20px; }
+  .hud select { max-width: 150px; }
+}
