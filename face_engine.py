@@ -1,27 +1,36 @@
 import base64
+import io
 import urllib.request
+import zipfile
 from pathlib import Path
 
 import cv2
 import numpy as np
 
 MODEL_DIR = Path(__file__).parent / "models"
-MODEL_BASE = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models"
 DETECTOR_FILE = "face_detection_yunet_2023mar.onnx"
-RECOGNIZER_FILE = "face_recognition_sface_2021dec.onnx"
-MODEL_URLS = {
-    DETECTOR_FILE: f"{MODEL_BASE}/face_detection_yunet/{DETECTOR_FILE}",
-    RECOGNIZER_FILE: f"{MODEL_BASE}/face_recognition_sface/{RECOGNIZER_FILE}",
-}
+DETECTOR_URL = f"https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/{DETECTOR_FILE}"
+RECOGNIZER_FILE = "w600k_r50.onnx"
+RECOGNIZER_ARCHIVE = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
+ARCFACE_TEMPLATE = np.array(
+    [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]],
+    np.float32,
+)
 
 
 def ensure_models():
     MODEL_DIR.mkdir(exist_ok=True)
-    for name, url in MODEL_URLS.items():
-        path = MODEL_DIR / name
-        if not path.exists() or path.stat().st_size < 100_000:
-            print(f"downloading {name} ...")
-            urllib.request.urlretrieve(url, path)
+    detector = MODEL_DIR / DETECTOR_FILE
+    if not detector.exists() or detector.stat().st_size < 100_000:
+        print(f"downloading {DETECTOR_FILE} ...")
+        urllib.request.urlretrieve(DETECTOR_URL, detector)
+    recognizer = MODEL_DIR / RECOGNIZER_FILE
+    if not recognizer.exists() or recognizer.stat().st_size < 1_000_000:
+        print(f"downloading {RECOGNIZER_FILE} ...")
+        with urllib.request.urlopen(RECOGNIZER_ARCHIVE) as res:
+            archive = zipfile.ZipFile(io.BytesIO(res.read()))
+        name = next(n for n in archive.namelist() if n.endswith(RECOGNIZER_FILE))
+        recognizer.write_bytes(archive.read(name))
 
 
 class FaceEngine:
@@ -30,7 +39,7 @@ class FaceEngine:
         self.detector = cv2.FaceDetectorYN.create(
             str(MODEL_DIR / DETECTOR_FILE), "", (320, 320), score_threshold, 0.3, 5000
         )
-        self.recognizer = cv2.FaceRecognizerSF.create(str(MODEL_DIR / RECOGNIZER_FILE), "")
+        self.recognizer = cv2.dnn.readNetFromONNX(str(MODEL_DIR / RECOGNIZER_FILE))
 
     @staticmethod
     def decode(data):
@@ -57,14 +66,41 @@ class FaceEngine:
         face = max(faces, key=lambda f: f[2] * f[3])
         return img, face
 
-    def embed(self, img):
-        img, face = self.detect(img)
-        if face is None:
-            return None, None
-        aligned = self.recognizer.alignCrop(img, face)
-        feat = self.recognizer.feature(aligned).flatten().astype(np.float32)
-        feat /= np.linalg.norm(feat) + 1e-9
+    @staticmethod
+    def align(img, face):
+        points = face[4:14].reshape(5, 2).astype(np.float32)
+        matrix, _ = cv2.estimateAffinePartial2D(points, ARCFACE_TEMPLATE, method=cv2.LMEDS)
+        return cv2.warpAffine(img, matrix, (112, 112))
+
+    @staticmethod
+    def head(img, face, size=1.9):
+        x, y, w, h = face[:4]
+        cx, cy, side = x + w / 2, y + h * 0.42, max(w, h) * size
+        height, width = img.shape[:2]
+        x0, y0 = int(max(0, cx - side / 2)), int(max(0, cy - side / 2))
+        x1, y1 = int(min(width, cx + side / 2)), int(min(height, cy + side / 2))
+        return cv2.cvtColor(img[y0:y1, x0:x1], cv2.COLOR_BGR2RGB)
+
+    def identity(self, img, face):
+        blob = cv2.dnn.blobFromImage(self.align(img, face), 1 / 127.5, (112, 112), (127.5, 127.5, 127.5), swapRB=True)
+        self.recognizer.setInput(blob)
+        feat = self.recognizer.forward().flatten().astype(np.float32)
+        return feat / (np.linalg.norm(feat) + 1e-9)
+
+    @staticmethod
+    def box(img, face):
         h, w = img.shape[:2]
         x, y, bw, bh = face[:4]
-        box = [float(x / w), float(y / h), float(bw / w), float(bh / h)]
-        return feat, box
+        return [float(x / w), float(y / h), float(bw / w), float(bh / h)]
+
+    def analyze(self, img):
+        img, face = self.detect(img)
+        if face is None:
+            return None
+        return {"feat": self.identity(img, face), "head": self.head(img, face), "box": self.box(img, face)}
+
+    def embed(self, img):
+        result = self.analyze(img)
+        if result is None:
+            return None, None
+        return result["feat"], result["box"]
