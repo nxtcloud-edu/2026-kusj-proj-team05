@@ -27,7 +27,7 @@ class Visitors:
             if key is None:
                 key = self.next_id
                 self.next_id += 1
-                self.people[key] = {"feat": np.zeros_like(feat), "look": None, "count": 0, "choice": None}
+                self.people[key] = {"feat": np.zeros_like(feat), "look": None, "count": 0, "choice": None, "entry": None}
                 while len(self.people) > self.capacity:
                     self.people.popitem(last=False)
             person = self.people[key]
@@ -49,6 +49,16 @@ class Visitors:
                 best = prev
             person["choice"] = best
             return best
+
+    def entry(self, key):
+        with self.lock:
+            person = self.people.get(key)
+            return None if person is None else person["entry"]
+
+    def link(self, key, entry_id):
+        with self.lock:
+            if key in self.people:
+                self.people[key]["entry"] = entry_id
 
     def clear(self):
         with self.lock:

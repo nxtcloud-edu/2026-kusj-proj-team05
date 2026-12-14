@@ -51,3 +51,15 @@ def test_clear_forgets_everyone():
     v.clear()
     key2, _, _ = v.recall(vec(0))
     assert key1 != key2
+
+
+def test_entry_link_follows_the_person():
+    v = Visitors(threshold=0.4)
+    a = vec(0)
+    key, _, _ = v.recall(a)
+    assert v.entry(key) is None
+    v.link(key, "abc")
+    again, _, _ = v.recall(unit(a + 0.1 * vec(1)))
+    assert v.entry(again) == "abc"
+    other, _, _ = v.recall(vec(2))
+    assert v.entry(other) is None
