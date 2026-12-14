@@ -212,3 +212,160 @@ async function onFile(e: Event) {
     </aside>
   </main>
 </template>
+
+<style lang="scss" scoped>
+@use "~/assets/scss/variables" as *;
+
+header { max-width: none; padding: 0 28px; }
+
+.studio {
+  max-width: none;
+  height: calc(100vh - 64px);
+  padding: 0 28px 28px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 400px;
+}
+
+.stage {
+  aspect-ratio: auto;
+  height: 100%;
+  video, img.shot { object-fit: cover; }
+}
+
+.match {
+  position: relative;
+  height: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: $surface;
+  display: grid;
+  place-items: center;
+  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
+}
+
+.hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 18px;
+
+  &.top { top: 0; justify-content: space-between; align-items: flex-start; }
+
+  &.bottom {
+    bottom: 0;
+    justify-content: center;
+    padding-top: 64px;
+    background: linear-gradient(to top, rgba(0, 0, 0, .55), transparent);
+  }
+
+  .msg, select, input {
+    margin: 0;
+    color: #fff;
+    background: rgba(0, 0, 0, .45);
+    border: 1px solid rgba(255, 255, 255, .14);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .msg {
+    min-height: 0;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    &:empty { display: none; }
+    &.error { color: #fff; background: rgba(200, 40, 40, .6); border-color: transparent; }
+  }
+
+  select { max-width: 260px; border-radius: 999px; padding: 8px 12px; font-size: 13px; }
+
+  input {
+    width: 220px;
+    border-radius: 999px;
+    padding: 12px 18px;
+    &::placeholder { color: rgba(255, 255, 255, .6); }
+    &:focus { border-color: rgba(255, 255, 255, .5); }
+  }
+
+  button { padding: 13px 28px; font-size: 15px; }
+
+  .link {
+    color: rgba(255, 255, 255, .8);
+    &:hover { color: #fff; }
+  }
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-height: 0;
+  padding: 8px 4px;
+  .board { flex: 1; min-height: 0; overflow: auto; }
+}
+
+.result-card {
+  > .muted { margin: 0; }
+  .who, .sub, .place { color: $muted; font-size: 13px; }
+  .politician { font-size: 36px; font-weight: 700; letter-spacing: -0.03em; margin-top: 2px; }
+  .score { margin-top: 12px; font-size: 15px; font-weight: 600; }
+  .place { margin-top: 2px; }
+}
+
+.ranking {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+
+  th {
+    white-space: nowrap;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 500;
+    color: $muted;
+    padding: 0 8px 10px;
+    &:last-child { text-align: right; }
+  }
+
+  td { padding: 11px 8px; border-top: 1px solid $line; }
+  .rank { width: 36px; color: $muted; }
+  .name { font-weight: 600; }
+  .score { width: 64px; text-align: right; }
+
+  tr.first {
+    .rank, .score { color: $accent; font-weight: 700; }
+  }
+
+  tr.mine {
+    td { background: #1d1d1f; }
+    .name::after {
+      content: "";
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin-left: 8px;
+      border-radius: 50%;
+      background: $accent;
+      vertical-align: middle;
+    }
+  }
+}
+
+@media (max-width: $mobile) {
+  header { padding: 0 14px; }
+  .studio { height: auto; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 12px 24px; }
+  .stage { grid-column: 1 / -1; height: auto; aspect-ratio: 3 / 4; max-height: 72svh; }
+  .match { height: auto; aspect-ratio: 3 / 4; }
+  .side { display: contents; }
+  .side > section:first-child { align-self: center; padding: 4px; }
+  .side .board { grid-column: 1 / -1; padding: 8px 0 0; }
+  .result-card .politician { font-size: 26px; }
+  .hud { padding: 12px; gap: 8px; }
+  .hud.bottom { flex-wrap: wrap; padding-top: 48px; }
+  .hud input { flex: 1; width: auto; min-width: 0; max-width: 240px; }
+  .hud button { padding: 12px 20px; }
+  .hud select { max-width: 150px; }
+}
+</style>

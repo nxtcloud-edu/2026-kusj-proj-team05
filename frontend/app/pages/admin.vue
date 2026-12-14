@@ -366,3 +366,94 @@ onBeforeUnmount(() => {
     </div>
   </main>
 </template>
+
+<style lang="scss" scoped>
+@use "~/assets/scss/variables" as *;
+
+.layout {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 20px;
+  align-items: start;
+  @media (max-width: 880px) { grid-template-columns: 1fr; }
+}
+
+.stack { display: grid; gap: 20px; align-content: start; }
+
+.thumbs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  img { width: 72px; height: 54px; object-fit: cover; border-radius: 8px; transform: scaleX(-1); cursor: pointer; }
+}
+
+.list { display: grid; gap: 8px; }
+
+.item {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid $line;
+
+  &.compact { grid-template-columns: 28px 1fr auto; padding: 10px 14px; }
+  .place { color: $muted; font-weight: 600; }
+  img { width: 56px; height: 70px; object-fit: cover; border-radius: 8px; }
+
+  .actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    button { padding: 7px 12px; font-size: 12px; }
+  }
+}
+
+.picker {
+  position: relative;
+  flex: 1;
+  min-width: 220px;
+  input { width: 100%; }
+}
+
+.options {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 4px;
+  border-radius: 10px;
+  background: $surface;
+  border: 1px solid $line;
+
+  div {
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+    &:hover { background: #1f1f21; }
+    &.empty { cursor: default; }
+  }
+}
+
+.chosen { font-size: 13px; color: $text; font-weight: 600; }
+
+.log {
+  margin: 14px 0 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 10px;
+  background: $bg;
+  color: #a8a8ad;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+</style>

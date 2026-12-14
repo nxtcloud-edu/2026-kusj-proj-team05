@@ -2,7 +2,7 @@ export default defineNuxtConfig({
   compatibilityDate: "2026-12-01",
   ssr: false,
   devtools: { enabled: false },
-  css: ["~/assets/css/main.css"],
+  css: ["~/assets/scss/main.scss"],
   app: {
     head: {
       title: "닮은꼴 정치인 찾기",
