@@ -15,7 +15,7 @@ This repository is for the Korea University Sejong AI Team Project - Team 05.
 | 얼굴 임베딩 | ArcFace ResNet-50 (insightface `buffalo_l` 의 `w600k_r50.onnx`), 정렬한 112×112 얼굴, 512차원 정규화 벡터 |
 | 외모 임베딩 | CLIP ViT-L/14 이미지 인코더, 머리까지 포함한 얼굴 영역, 768차원 정규화 벡터 |
 | 매핑 모델 | 학습된 잔차 MLP 가 얼굴 임베딩을 정치인 임베딩 공간으로 변환 |
-| 촬영 | 카운트다운 동안 찍은 프레임까지 함께 보내고, 각 얼굴은 회전, 크기, 좌우반전을 준 여러 시점의 임베딩을 평균 |
+| 촬영 | 3초 카운트다운 동안 1초마다 찍은 프레임을 바로 서버로 보내 미리 분석해 두고, 셔터 뒤에는 마지막 사진만 분석해 합침. 외모 임베딩은 첫 프레임에서 한 번만 계산. 각 얼굴은 회전, 크기, 좌우반전을 준 여러 시점의 임베딩을 평균 |
 | 같은 사람 인식 | 얼굴 임베딩이 이전 참여자와 `SAME_PERSON_THRESHOLD` 이상 비슷하면 같은 사람으로 보고 이전 촬영과 평균해 판단하고, 랭킹도 새로 추가하지 않고 그 사람의 기존 기록을 갱신. 서버 메모리에만 두고 파일로 저장하지 않음 |
 | 닮은꼴 검색 | 얼굴 유사도와 외모 유사도를 각각 표준화해 더한 점수가 가장 높은 정치인. 같은 사람은 이전 결과보다 확실히 더 닮은 후보가 나올 때만 바뀜 |
 | 랭킹 | 참여자별 이름, 닮은 정치인, 유사도를 `data/leaderboard.json` 에 저장하고 유사도 순으로 정렬 |
@@ -178,7 +178,8 @@ GitHub Actions 가 push 와 pull request 마다 컴파일 검사와 테스트를
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| POST | `/api/match` | `{image, name, record?}` 얼굴 위치, 가장 닮은 정치인, 랭킹 기록과 순위, 기존 기록 갱신 여부(`updated`) 반환. 기록할 때는 `name` 필수, `record: false` 면 기록하지 않음 |
+| POST | `/api/frames` | `{session, image}` 카운트다운 중 프레임을 받아 백그라운드에서 미리 분석. 한 세션에 최대 4장, 2분 뒤 만료 |
+| POST | `/api/match` | `{image, name, record?, session?}` 얼굴 위치, 가장 닮은 정치인, 랭킹 기록과 순위, 기존 기록 갱신 여부(`updated`) 반환. `session` 을 주면 미리 분석한 프레임을 함께 사용. 기록할 때는 `name` 필수, `record: false` 면 기록하지 않음 |
 | GET | `/api/leaderboard` | 유사도 순 랭킹과 전체 참여 수 |
 | GET | `/api/politicians?q=` | 정치인 검색 (최대 50명) |
 | GET | `/api/admin/groups` | 학습 데이터 목록 |

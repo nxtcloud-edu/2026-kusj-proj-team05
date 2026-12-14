@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +32,7 @@ LEADERBOARD_SIZE = int(os.environ.get("LEADERBOARD_SIZE", "20"))
 APPEARANCE_WEIGHT = float(os.environ.get("APPEARANCE_WEIGHT", "1"))
 APPEARANCE_FILE = DATA_DIR / "appearance.npy"
 MAX_FRAMES = 4
+SESSION_TTL = 120
 SAME_PERSON_THRESHOLD = float(os.environ.get("SAME_PERSON_THRESHOLD", "0.4"))
 
 engine = FaceEngine()
@@ -42,6 +44,9 @@ by_id = {p["id"]: i for i, p in enumerate(politicians)}
 mapper = Mapper(MODEL_DIR, embeddings)
 visitors = Visitors(SAME_PERSON_THRESHOLD)
 lock = threading.Lock()
+worker = ThreadPoolExecutor(max_workers=1)
+sessions = {}
+sessions_lock = threading.Lock()
 training = {"proc": None}
 
 
@@ -68,10 +73,54 @@ def standardize(sims):
     return (sims - sims.mean()) / (sims.std() + 1e-9)
 
 
+def appearance_of(face):
+    return appearance.encode_mean([face["heads"]])[0]
+
+
 def describe(faces):
     feat = unit(np.mean([f["feat"] for f in faces], 0))
-    look = unit(appearance.encode_mean([f["heads"] for f in faces]).mean(0)) if looks is not None else None
-    return feat, look
+    if looks is None:
+        return feat, None
+    prepared = [f["look"] for f in faces if f.get("look") is not None]
+    if not prepared:
+        prepared = [appearance_of(f) for f in faces]
+    return feat, unit(np.mean(prepared, 0))
+
+
+def analyze_frame(image, session):
+    face = engine.analyze(engine.decode(image))
+    if face is None or looks is None:
+        return face
+    with sessions_lock:
+        needs_look = not session["look"]
+        session["look"] = True
+    if needs_look:
+        face["look"] = appearance_of(face)
+    return face
+
+
+def open_session(key):
+    now = time.time()
+    with sessions_lock:
+        for k in [k for k, s in sessions.items() if now - s["at"] > SESSION_TTL]:
+            del sessions[k]
+        return sessions.setdefault(key, {"at": now, "frames": [], "look": False})
+
+
+def collect_session(key):
+    with sessions_lock:
+        session = sessions.pop(key, None)
+    if session is None:
+        return []
+    faces = []
+    for job in session["frames"]:
+        try:
+            face = job.result(timeout=30)
+        except Exception:
+            continue
+        if face is not None:
+            faces.append(face)
+    return faces
 
 
 def similarity(feat, look):
@@ -142,6 +191,12 @@ class MatchIn(BaseModel):
     frames: list[str] = []
     name: str = ""
     record: bool = True
+    session: str = ""
+
+
+class FrameIn(BaseModel):
+    session: str
+    image: str
 
 
 class GroupIn(BaseModel):
@@ -162,6 +217,19 @@ class GroupPatch(BaseModel):
 app = FastAPI()
 
 
+@app.post("/api/frames")
+def add_frame(body: FrameIn):
+    key = body.session.strip()[:64]
+    if not key:
+        raise HTTPException(422, "세션이 없습니다")
+    session = open_session(key)
+    with sessions_lock:
+        if len(session["frames"]) >= MAX_FRAMES:
+            return {"queued": False}
+        session["frames"].append(worker.submit(analyze_frame, body.image, session))
+    return {"queued": True}
+
+
 @app.post("/api/match")
 def match(body: MatchIn):
     name = body.name.strip()[:20]
@@ -171,6 +239,8 @@ def match(body: MatchIn):
     if face is None:
         raise HTTPException(422, "얼굴을 찾지 못했습니다")
     faces = [face] + [f for f in (engine.analyze(decode_or_400(x)) for x in body.frames[:MAX_FRAMES]) if f is not None]
+    if body.session:
+        faces += collect_session(body.session.strip()[:64])
     mapper.reload()
     feat, look = describe(faces)
     if body.record:
