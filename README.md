@@ -178,11 +178,10 @@ sudo cp infra/kusj-dl-01-face-deploy.* /etc/systemd/system/
 sudo systemctl enable --now kusj-dl-01-face-deploy.timer
 ```
 
-CloudFront 스택은 EC2 의 공인 DNS 이름을 원본으로 받습니다. 계정에서 탄력적 IP 를 쓸 수 없어서, 인스턴스를 다시 켜서 주소가 바뀌면 같은 명령으로 갱신합니다.
+CloudFront 스택은 EC2 의 공인 DNS 이름을 원본으로 받습니다. 계정에서 탄력적 IP 를 쓸 수 없고 인스턴스 역할은 CloudFront 를 바꿀 수 없어서, 인스턴스를 켤 때는 아래 스크립트를 씁니다. 꺼져 있으면 켜고, 공인 주소가 바뀌었으면 CloudFront 원본을 새 주소로 갱신합니다. 앱이 도는 동안에는 자동 종료되지 않아 주소가 바뀌지 않습니다.
 
 ```bash
-aws cloudformation deploy --stack-name kusj-dl-01-face-edge --template-file infra/edge.yaml \
-  --parameter-overrides OriginDomain=<EC2 공인 DNS>
+python infra/start.py --profile <AWS 프로필>
 ```
 
 ## 프로젝트 디렉터리 구조
@@ -205,6 +204,7 @@ aws cloudformation deploy --stack-name kusj-dl-01-face-edge --template-file infr
 │   ├── edge.yaml       CloudFront CloudFormation 템플릿
 │   ├── ops.yaml        DynamoDB, 로그, 지표, 알람, 대시보드 템플릿
 │   ├── deploy.sh       서버의 자동 배포 스크립트
+│   ├── start.py        인스턴스 시작과 CloudFront 원본 갱신
 │   └── kusj-dl-01-face-deploy.*  자동 배포 systemd 서비스와 타이머
 ├── static/
 │   ├── index.html      닮은꼴 찾기와 랭킹 화면
