@@ -23,10 +23,10 @@
         <select id="camera" class="hidden" title="카메라 선택"></select>
       </div>
       <div class="hud bottom">
-        <input id="name" placeholder="이름 (선택)" maxlength="20" autocomplete="off">
+        <input id="name" placeholder="이름" maxlength="20" autocomplete="off" required>
         <button id="snap" disabled>사진 찍기</button>
         <button id="retry" class="hidden">다시 찍기</button>
-        <label class="link"><input type="file" id="file" accept="image/*" class="hidden"><span>사진 파일로 하기</span></label>
+        <label class="link" id="fileLabel"><input type="file" id="file" accept="image/*" class="hidden"><span>사진 파일로 하기</span></label>
       </div>
     </section>
     <aside class="side">
@@ -56,6 +56,13 @@
         msg("얼굴이 화면 가운데에 오도록 해 주세요.");
       })
       .catch(() => msg("카메라를 사용할 수 없습니다. 사진 파일로 해 보세요.", true));
+
+    function named() {
+      if ($("name").value.trim()) return true;
+      msg("이름을 입력해 주세요.", true);
+      $("name").focus();
+      return false;
+    }
 
     function reset() {
       shot.classList.add("hidden");
@@ -120,7 +127,7 @@
       $("retry").classList.remove("hidden");
       msg("분석 중...");
       try {
-        const data = await api("/api/match", { method: "POST", body: { image, name: $("name").value } });
+        const data = await api("/api/match", { method: "POST", body: { image, name: $("name").value.trim() } });
         placeBox(data.box, mirrored);
         box.classList.remove("hidden");
         renderResult(data);
@@ -132,6 +139,7 @@
     }
 
     $("snap").onclick = async () => {
+      if (!named()) return;
       $("snap").disabled = true;
       count.classList.remove("hidden");
       for (const n of [3, 2, 1]) { count.textContent = n; await sleep(300); }
@@ -139,6 +147,12 @@
       await run(capture(video), true);
     };
     $("retry").onclick = reset;
+    $("fileLabel").onclick = (e) => { if (!named()) e.preventDefault(); };
+    $("name").onkeydown = (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      if (!$("snap").classList.contains("hidden") && !$("snap").disabled) $("snap").click();
+    };
+    $("name").oninput = () => { if ($("msg").classList.contains("error")) msg("얼굴이 화면 가운데에 오도록 해 주세요."); };
     $("file").onchange = async (e) => {
       const f = e.target.files[0];
       e.target.value = "";
