@@ -111,6 +111,9 @@ def main():
     ap.add_argument("--margin", type=float, default=0.15)
     ap.add_argument("--exclude", type=float, default=0.4)
     ap.add_argument("--jitter", type=float, default=0.08)
+    ap.add_argument("--patience", type=int, default=100)
+    ap.add_argument("--min-epochs", type=int, default=300)
+    ap.add_argument("--min-delta", type=float, default=1e-4)
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
@@ -158,6 +161,7 @@ def main():
     opt = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.epochs)
     start = time.time()
+    best, waited = float("inf"), 0
     for epoch in range(1, args.epochs + 1):
         model.train()
         logits = args.scale * (model(xl) @ Pt.T - args.margin * onehot)
@@ -173,6 +177,14 @@ def main():
         sched.step()
         if epoch % 100 == 0 or epoch == 1:
             print(f"epoch {epoch:5d}  loss {loss.item():.4f}  ce {loss_ce.item():.4f}  kd {loss_kd.item():.4f}")
+        value = loss.item()
+        if value < best - args.min_delta:
+            best, waited = value, 0
+        else:
+            waited += 1
+        if epoch >= args.min_epochs and waited >= args.patience:
+            print(f"epoch {epoch:5d}  손실이 {args.patience} 에폭 동안 줄지 않아 조기 종료")
+            break
 
     model.eval()
     with torch.no_grad():
@@ -199,6 +211,7 @@ def main():
         "val_accuracy": round(val_acc, 4),
         "noise_accuracy": round(noise_acc, 4),
         "consistency": round(consistency, 4),
+        "epochs": epoch,
         "seconds": round(time.time() - start, 1),
         "device": device,
     }
