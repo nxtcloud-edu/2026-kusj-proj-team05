@@ -1,0 +1,9 @@
+[Unit]
+Description=Deploy the latest green commit of the lookalike app
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ec2-user
+ExecStart=/bin/sh /opt/face/infra/deploy.sh
