@@ -53,7 +53,7 @@ def augment(img, rng):
     return img
 
 
-def embed_groups(engine, groups, index, n_aug, rng):
+def embed_groups(engine, groups, index, n_aug, rng, dim):
     feats, labels, sources = [], [], []
     for k, group in enumerate(groups):
         label = index.get(group["label"])
@@ -74,7 +74,7 @@ def embed_groups(engine, groups, index, n_aug, rng):
                     count += 1
         print(f"{group['name']}: 임베딩 {count}개")
     if not feats:
-        return np.zeros((0, 128), np.float32), np.zeros(0, np.int64), np.zeros(0, np.int64)
+        return np.zeros((0, dim), np.float32), np.zeros(0, np.int64), np.zeros(0, np.int64)
     return np.stack(feats), np.array(labels), np.array(sources)
 
 
@@ -131,11 +131,11 @@ def main():
 
     engine = FaceEngine()
     print("학습용 얼굴 임베딩 생성")
-    x_lab, y_lab, source = embed_groups(engine, groups, index, args.aug, rng)
+    x_lab, y_lab, source = embed_groups(engine, groups, index, args.aug, rng, P.shape[1])
     if len(x_lab) == 0:
         raise SystemExit("얼굴이 인식된 학습 사진이 없습니다")
     print("검증용 얼굴 임베딩 생성")
-    x_val, y_val, _ = embed_groups(engine, groups, index, max(3, args.aug // 3), np.random.default_rng(args.seed + 1))
+    x_val, y_val, _ = embed_groups(engine, groups, index, max(3, args.aug // 3), np.random.default_rng(args.seed + 1), P.shape[1])
 
     x_train, y_train = jitter(x_lab, y_lab, args.jitter, 4, rng)
     x_noise, y_noise = jitter(x_val, y_val, args.jitter * 1.25, 4, np.random.default_rng(args.seed + 3))
