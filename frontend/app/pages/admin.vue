@@ -9,7 +9,7 @@ type Model = {
 type Train = { running: boolean; log: string; exit_code: number | null; model?: Model };
 type Shot = { data: string; mirrored: boolean };
 
-useHead({ title: "닮은꼴 정치인 찾기 - 모델 학습" });
+useHead({ title: "議員相 - 모델 학습" });
 
 const { video, cameras, cameraId, start, choose } = useCamera();
 const message = useMessage();

@@ -5,7 +5,7 @@ export default defineNuxtConfig({
   css: ["~/assets/scss/main.scss"],
   app: {
     head: {
-      title: "닮은꼴 정치인 찾기",
+      title: "議員相 · 나와 닮은 정치인 찾기",
       htmlAttrs: { lang: "ko" },
       link: [{ rel: "icon", href: "data:," }],
     },
