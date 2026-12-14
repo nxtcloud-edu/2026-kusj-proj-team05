@@ -6,32 +6,23 @@ import subprocess
 import sys
 import threading
 import time
-import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 import dataset
 from appearance import AppearanceEncoder
 from face_engine import FaceEngine
 from mapper import Mapper
-from storage import open_store
 from visitors import Visitors, unit
 
 ROOT = Path(__file__).parent
 DATA_DIR = ROOT / "data"
-WEB_DIR = ROOT / "frontend" / ".output" / "public"
 MODEL_DIR = DATA_DIR / "model"
 TRAIN_LOG = MODEL_DIR / "train.log"
-LEADERBOARD_FILE = DATA_DIR / "leaderboard.json"
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
-LEADERBOARD_TABLE = os.environ.get("LEADERBOARD_TABLE", "")
-LEADERBOARD_SIZE = int(os.environ.get("LEADERBOARD_SIZE", "20"))
 APPEARANCE_WEIGHT = float(os.environ.get("APPEARANCE_WEIGHT", "1"))
 APPEARANCE_FILE = DATA_DIR / "appearance.npy"
 MAX_FRAMES = 4
@@ -43,7 +34,6 @@ politicians = json.loads((DATA_DIR / "politicians.json").read_text(encoding="utf
 embeddings = np.load(DATA_DIR / "embeddings.npy")
 looks = np.load(APPEARANCE_FILE) if APPEARANCE_WEIGHT > 0 and APPEARANCE_FILE.exists() else None
 appearance = AppearanceEncoder() if looks is not None else None
-by_id = {p["id"]: i for i, p in enumerate(politicians)}
 mapper = Mapper(MODEL_DIR, embeddings)
 visitors = Visitors(SAME_PERSON_THRESHOLD)
 lock = threading.Lock()
@@ -51,14 +41,6 @@ worker = ThreadPoolExecutor(max_workers=1)
 sessions = {}
 sessions_lock = threading.Lock()
 training = {"proc": None}
-
-
-def ranked():
-    return sorted(leaderboard, key=lambda e: (-e["score"], e["created"]))
-
-
-store = open_store(LEADERBOARD_TABLE, LEADERBOARD_FILE)
-leaderboard = store.load()
 
 
 def standardize(sims):
@@ -130,18 +112,6 @@ def to_percent(score):
     return round(100 / (1 + math.exp(-(score - 3.2) * 1.3)), 1)
 
 
-def log_match(started, frames, score, recorded):
-    print(json.dumps({"event": "match", "ms": round((time.time() - started) * 1000), "frames": frames, "score": score, "recorded": recorded}), flush=True)
-
-
-def require_admin(request: Request, x_admin_password: str = Header(default="")):
-    if ADMIN_PASSWORD:
-        if x_admin_password != ADMIN_PASSWORD:
-            raise HTTPException(401, "관리자 비밀번호가 올바르지 않습니다")
-    elif request.client.host not in ("127.0.0.1", "::1", "localhost"):
-        raise HTTPException(403, "ADMIN_PASSWORD 가 없으면 로컬에서만 관리할 수 있습니다")
-
-
 def decode_or_400(image):
     try:
         return engine.decode(image)
@@ -162,12 +132,6 @@ def check_faces(images):
             raise HTTPException(422, f"{i}번째 사진에서 얼굴을 찾지 못했습니다")
 
 
-def politician_or_404(pid):
-    if pid not in by_id:
-        raise HTTPException(404, "정치인을 찾을 수 없습니다")
-    return politicians[by_id[pid]]
-
-
 def group_or_404(gid):
     for g in dataset.list_groups():
         if g["id"] == gid:
@@ -180,7 +144,6 @@ def public_group(g):
         "id": g["id"],
         "name": g["name"],
         "label": g["label"],
-        "politician": politicians[by_id[g["label"]]] if g["label"] in by_id else None,
         "samples": len(g["images"]),
         "created": g.get("created", 0),
     }
@@ -189,9 +152,12 @@ def public_group(g):
 class MatchIn(BaseModel):
     image: str
     frames: list[str] = []
-    name: str = ""
-    record: bool = True
+    remember: bool = False
     session: str = ""
+
+
+class EntryIn(BaseModel):
+    entry: str
 
 
 class FrameIn(BaseModel):
@@ -217,7 +183,12 @@ class GroupPatch(BaseModel):
 app = FastAPI()
 
 
-@app.post("/api/frames")
+@app.get("/health")
+def health():
+    return {"ok": True, "politicians": len(politicians)}
+
+
+@app.post("/frames")
 def add_frame(body: FrameIn):
     key = body.session.strip()[:64]
     if not key:
@@ -230,12 +201,8 @@ def add_frame(body: FrameIn):
     return {"queued": True}
 
 
-@app.post("/api/match")
+@app.post("/match")
 def match(body: MatchIn):
-    started = time.time()
-    name = body.name.strip()[:20]
-    if body.record and not name:
-        raise HTTPException(422, "이름을 입력해 주세요")
     jobs = close_session(body.session.strip()[:64]) if body.session else []
     face = engine.analyze(decode_or_400(body.image))
     if face is None:
@@ -244,88 +211,43 @@ def match(body: MatchIn):
     faces += collect_frames(jobs)
     mapper.reload()
     feat, look = describe(faces)
-    if body.record:
+    person = None
+    if body.remember:
         person, feat, look = visitors.recall(feat, look)
         sims = similarity(feat, look)
         best = visitors.choose(person, sims)
     else:
         sims = similarity(feat, look)
         best = int(np.argmax(sims))
-    box = face["box"]
-    p = politicians[best]
-    result = {"id": p["id"], "name": p["name"], "party": p["party"], "photo": p["photo"], "score": to_percent(float(sims[best]))}
-    log_match(started, len(faces), result["score"], body.record)
-    if not body.record:
-        return {"box": box, "result": result}
-    now = int(time.time())
-    record = {
-        "name": name,
-        "politician": {"id": p["id"], "name": p["name"], "party": p["party"]},
-        "score": result["score"],
-        "updated": now,
+    return {
+        "box": face["box"],
+        "politician": politicians[best]["id"],
+        "score": to_percent(float(sims[best])),
+        "frames": len(faces),
+        "person": person,
+        "entry": visitors.entry(person) if person is not None else None,
     }
-    with lock:
-        linked = visitors.entry(person)
-        entry = next((e for e in leaderboard if e["id"] == linked), None) if linked else None
-        updated = entry is not None
-        if updated:
-            entry.update(record)
-        else:
-            entry = {"id": uuid.uuid4().hex[:12], **record, "created": now}
-            leaderboard.append(entry)
-            visitors.link(person, entry["id"])
-        store.put(entry)
-        rank = 1 + [e["id"] for e in ranked()].index(entry["id"])
-        total = len(leaderboard)
-    return {"box": box, "result": result, "entry": entry, "updated": updated, "rank": rank, "total": total}
 
 
-@app.get("/api/leaderboard")
-def get_leaderboard():
-    with lock:
-        return {"entries": ranked()[:LEADERBOARD_SIZE], "total": len(leaderboard)}
-
-
-@app.delete("/api/admin/leaderboard/{eid}", dependencies=[Depends(require_admin)])
-def delete_entry(eid: str):
-    with lock:
-        before = len(leaderboard)
-        leaderboard[:] = [e for e in leaderboard if e["id"] != eid]
-        if len(leaderboard) == before:
-            raise HTTPException(404, "랭킹 기록을 찾을 수 없습니다")
-        store.delete(eid)
+@app.put("/visitors/{person}/entry")
+def link_visitor(person: int, body: EntryIn):
+    visitors.link(person, body.entry)
     return {"ok": True}
 
 
-@app.delete("/api/admin/leaderboard", dependencies=[Depends(require_admin)])
-def clear_leaderboard():
-    with lock:
-        leaderboard.clear()
-        store.clear()
+@app.delete("/visitors")
+def clear_visitors():
     visitors.clear()
     return {"ok": True}
 
 
-@app.get("/api/politicians")
-def list_politicians(q: str = ""):
-    q = q.strip()
-    items = [p for p in politicians if not q or q in p["name"] or q in p["party"] or q in p["district"]]
-    return items[:50]
-
-
-@app.get("/api/admin/check", dependencies=[Depends(require_admin)])
-def admin_check():
-    return {"ok": True}
-
-
-@app.get("/api/admin/groups", dependencies=[Depends(require_admin)])
+@app.get("/groups")
 def get_groups():
     return [public_group(g) for g in dataset.list_groups()]
 
 
-@app.post("/api/admin/groups", dependencies=[Depends(require_admin)])
+@app.post("/groups")
 def create_group(body: GroupIn):
-    politician_or_404(body.label)
     if not body.images:
         raise HTTPException(400, "사진이 필요합니다")
     check_faces(body.images)
@@ -336,7 +258,7 @@ def create_group(body: GroupIn):
     return public_group(group_or_404(gid))
 
 
-@app.post("/api/admin/groups/{gid}/images", dependencies=[Depends(require_admin)])
+@app.post("/groups/{gid}/images")
 def add_images(gid: str, body: ImagesIn):
     group_or_404(gid)
     check_faces(body.images)
@@ -346,18 +268,16 @@ def add_images(gid: str, body: ImagesIn):
     return public_group(group_or_404(gid))
 
 
-@app.patch("/api/admin/groups/{gid}", dependencies=[Depends(require_admin)])
+@app.patch("/groups/{gid}")
 def patch_group(gid: str, body: GroupPatch):
     group_or_404(gid)
-    if body.label is not None:
-        politician_or_404(body.label)
     name = body.name.strip() if body.name is not None else None
     with lock:
         dataset.update_group(gid, name=name or None, label=body.label)
     return public_group(group_or_404(gid))
 
 
-@app.delete("/api/admin/groups/{gid}", dependencies=[Depends(require_admin)])
+@app.delete("/groups/{gid}")
 def delete_group(gid: str):
     group_or_404(gid)
     with lock:
@@ -378,12 +298,12 @@ def train_status():
     }
 
 
-@app.get("/api/admin/train", dependencies=[Depends(require_admin)])
+@app.get("/train")
 def get_train():
     return train_status()
 
 
-@app.post("/api/admin/train", dependencies=[Depends(require_admin)])
+@app.post("/train")
 def start_train():
     with lock:
         proc = training["proc"]
@@ -400,16 +320,3 @@ def start_train():
         )
         log.close()
     return train_status()
-
-
-app.mount("/photos", StaticFiles(directory=DATA_DIR / "photos"), name="photos")
-app.mount("/_nuxt", StaticFiles(directory=WEB_DIR / "_nuxt", check_dir=False), name="web")
-
-
-NO_CACHE = {"Cache-Control": "no-cache"}
-
-
-@app.get("/")
-@app.get("/admin")
-def page():
-    return FileResponse(WEB_DIR / "index.html", headers=NO_CACHE)

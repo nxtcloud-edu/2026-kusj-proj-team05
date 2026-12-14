@@ -1,0 +1,12 @@
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.env
+*.log
+data
+models
+dataset
+tests
+Dockerfile
+.dockerignore
