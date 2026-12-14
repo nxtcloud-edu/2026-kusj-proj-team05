@@ -20,6 +20,7 @@ import dataset
 from appearance import AppearanceEncoder
 from face_engine import FaceEngine
 from mapper import Mapper
+from storage import open_store
 from visitors import Visitors, unit
 
 ROOT = Path(__file__).parent
@@ -28,6 +29,7 @@ MODEL_DIR = DATA_DIR / "model"
 TRAIN_LOG = MODEL_DIR / "train.log"
 LEADERBOARD_FILE = DATA_DIR / "leaderboard.json"
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+LEADERBOARD_TABLE = os.environ.get("LEADERBOARD_TABLE", "")
 LEADERBOARD_SIZE = int(os.environ.get("LEADERBOARD_SIZE", "20"))
 APPEARANCE_WEIGHT = float(os.environ.get("APPEARANCE_WEIGHT", "1"))
 APPEARANCE_FILE = DATA_DIR / "appearance.npy"
@@ -50,23 +52,12 @@ sessions_lock = threading.Lock()
 training = {"proc": None}
 
 
-def load_leaderboard():
-    if LEADERBOARD_FILE.exists():
-        return json.loads(LEADERBOARD_FILE.read_text(encoding="utf-8"))
-    return []
-
-
-def save_leaderboard():
-    tmp = LEADERBOARD_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(leaderboard, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(LEADERBOARD_FILE)
-
-
 def ranked():
     return sorted(leaderboard, key=lambda e: (-e["score"], e["created"]))
 
 
-leaderboard = load_leaderboard()
+store = open_store(LEADERBOARD_TABLE, LEADERBOARD_FILE)
+leaderboard = store.load()
 
 
 def standardize(sims):
@@ -276,7 +267,7 @@ def match(body: MatchIn):
             entry = {"id": uuid.uuid4().hex[:12], **record, "created": now}
             leaderboard.append(entry)
             visitors.link(person, entry["id"])
-        save_leaderboard()
+        store.put(entry)
         rank = 1 + [e["id"] for e in ranked()].index(entry["id"])
         total = len(leaderboard)
     return {"box": box, "result": result, "entry": entry, "updated": updated, "rank": rank, "total": total}
@@ -295,7 +286,7 @@ def delete_entry(eid: str):
         leaderboard[:] = [e for e in leaderboard if e["id"] != eid]
         if len(leaderboard) == before:
             raise HTTPException(404, "랭킹 기록을 찾을 수 없습니다")
-        save_leaderboard()
+        store.delete(eid)
     return {"ok": True}
 
 
@@ -303,7 +294,7 @@ def delete_entry(eid: str):
 def clear_leaderboard():
     with lock:
         leaderboard.clear()
-        save_leaderboard()
+        store.clear()
     visitors.clear()
     return {"ok": True}
 
