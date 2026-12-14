@@ -5,16 +5,36 @@ on:
   pull_request:
 
 jobs:
-  test:
+  worker:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install numpy pytest
-      - run: python -m compileall -q app.py appearance.py build_db.py dataset.py face_engine.py mapper.py storage.py train.py visitors.py
+      - run: python -m compileall -q app.py appearance.py build_db.py dataset.py face_engine.py mapper.py train.py visitors.py
       - run: python -m pytest -q
+
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: backend/yarn.lock
+      - run: yarn install --frozen-lockfile
+      - run: yarn eslint "src/**/*.ts"
+      - run: yarn test
+      - run: yarn build
 
   web:
     runs-on: ubuntu-latest
@@ -33,14 +53,22 @@ jobs:
 
   image:
     runs-on: ubuntu-latest
-    needs: [test, web]
+    needs: [worker, backend, web]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: .
+          file: backend/Dockerfile
           push: false
-          tags: face-match:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: face-api:ci
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+      - uses: docker/build-push-action@v6
+        with:
+          context: worker
+          push: false
+          tags: face-worker:ci
+          cache-from: type=gha,scope=worker
+          cache-to: type=gha,mode=max,scope=worker

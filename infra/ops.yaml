@@ -74,7 +74,7 @@ Resources:
     Type: AWS::Logs::MetricFilter
     Properties:
       LogGroupName: !Ref AppLogs
-      FilterPattern: '"HTTP/1.1\" 500"'
+      FilterPattern: '{ $.event = "error" }'
       MetricTransformations:
         - MetricNamespace: !Ref Name
           MetricName: ServerErrors

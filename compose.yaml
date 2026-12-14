@@ -1,28 +1,46 @@
+x-logging: &logging
+  driver: awslogs
+  options:
+    awslogs-region: us-east-1
+    awslogs-group: kusj-dl-01-face-app
+    tag: "{{.Name}}"
+
 services:
-  app:
-    build: .
-    image: face-match
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: face-api
     restart: unless-stopped
-    user: "1000:1000"
     ports:
       - "80:8000"
     env_file:
       - path: .env
         required: false
     environment:
-      AWS_DEFAULT_REGION: us-east-1
+      AWS_REGION: us-east-1
       LEADERBOARD_TABLE: kusj-dl-01-face-leaderboard
+      WORKER_URL: http://worker:8000
     volumes:
-      - ./data:/app/data
-      - ./models:/app/models
-      - ./dataset:/app/dataset
+      - ./worker/data:/data:ro
+    depends_on:
+      - worker
+    logging: *logging
+
+  worker:
+    build: ./worker
+    image: face-worker
+    restart: unless-stopped
+    user: "1000:1000"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./worker/data:/app/data
+      - ./worker/models:/app/models
+      - ./worker/dataset:/app/dataset
       - hf-cache:/cache/huggingface
-    logging:
-      driver: awslogs
-      options:
-        awslogs-region: us-east-1
-        awslogs-group: kusj-dl-01-face-app
-        awslogs-stream: kusj-dl-01-face-app
+    logging: *logging
 
 volumes:
   hf-cache:
