@@ -9,6 +9,9 @@ Parameters:
     Type: String
   DistributionId:
     Type: String
+  AlarmTopicArn:
+    Type: String
+    Description: SNS topic for alarm notifications, created with aws sns create-topic because the account cannot read a topic right after creating it
   Stage:
     Type: String
     Default: full
@@ -92,6 +95,8 @@ Resources:
       EvaluationPeriods: 3
       DatapointsToAlarm: 2
       Threshold: 8000
+      AlarmActions: [!Ref AlarmTopicArn]
+      OKActions: [!Ref AlarmTopicArn]
       ComparisonOperator: GreaterThanThreshold
       TreatMissingData: notBreaching
 
@@ -107,6 +112,8 @@ Resources:
       Period: 300
       EvaluationPeriods: 1
       Threshold: 3
+      AlarmActions: [!Ref AlarmTopicArn]
+      OKActions: [!Ref AlarmTopicArn]
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
 
@@ -127,6 +134,8 @@ Resources:
       Period: 300
       EvaluationPeriods: 2
       Threshold: 10
+      AlarmActions: [!Ref AlarmTopicArn]
+      OKActions: [!Ref AlarmTopicArn]
       ComparisonOperator: GreaterThanThreshold
       TreatMissingData: notBreaching
 
@@ -145,6 +154,8 @@ Resources:
       Period: 300
       EvaluationPeriods: 2
       Threshold: 1
+      AlarmActions: [!Ref AlarmTopicArn]
+      OKActions: [!Ref AlarmTopicArn]
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: breaching
 
