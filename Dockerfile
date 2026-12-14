@@ -1,3 +1,10 @@
+FROM node:22-slim AS web
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ .
+RUN npm run generate
+
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -15,6 +22,7 @@ RUN pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4" \
     && pip install -r requirements.txt
 
 COPY . .
+COPY --from=web /web/.output/public frontend/.output/public
 RUN useradd --uid 1000 --create-home app \
     && mkdir -p /cache/huggingface data models dataset \
     && chown -R app /app /cache
