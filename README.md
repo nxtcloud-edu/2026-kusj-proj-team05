@@ -5,16 +5,17 @@ This repository is for the Korea University Sejong AI Team Project - Team 05.
 ## 닮은꼴 정치인 찾기
 
 이름을 적고 웹캠으로 사진을 찍으면 가장 닮은 정치인과 유사도를 보여 주고, 참여한 사람들의 결과를 유사도 순으로 랭킹에 올립니다.
-사전학습 얼굴 임베딩 위에 파인튜닝한 매핑 모델을 얹어 정치인 임베딩 공간에서 가장 가까운 정치인을 찾습니다.
+얼굴 구조를 보는 얼굴 인식 임베딩과 머리 모양, 안경, 인상 같은 외모 전반을 보는 외모 임베딩을 함께 비교하고, 얼굴 임베딩 위에는 파인튜닝한 매핑 모델을 얹습니다.
 
 ### 동작 방식
 
 | 단계 | 내용 |
 | --- | --- |
 | 얼굴 검출 | OpenCV YuNet (`face_detection_yunet_2023mar.onnx`) |
-| 얼굴 임베딩 | OpenCV SFace (`face_recognition_sface_2021dec.onnx`), 128차원 정규화 벡터 |
+| 얼굴 임베딩 | ArcFace ResNet-50 (insightface `buffalo_l` 의 `w600k_r50.onnx`), 정렬한 112×112 얼굴, 512차원 정규화 벡터 |
+| 외모 임베딩 | CLIP ViT-L/14 이미지 인코더, 머리까지 포함한 얼굴 영역, 768차원 정규화 벡터 |
 | 매핑 모델 | 학습된 잔차 MLP 가 얼굴 임베딩을 정치인 임베딩 공간으로 변환 |
-| 닮은꼴 검색 | 변환된 벡터와 정치인 임베딩의 코사인 유사도가 가장 높은 정치인 |
+| 닮은꼴 검색 | 얼굴 유사도와 외모 유사도를 각각 표준화해 더한 점수가 가장 높은 정치인 |
 | 랭킹 | 찍은 결과를 이름, 닮은 정치인, 유사도로 `data/leaderboard.json` 에 저장하고 유사도 순으로 정렬 |
 
 사진 속 얼굴이 여러 개면 가장 큰 얼굴 하나만 사용합니다. 학습된 모델이 없으면 변환 없이 기본 닮은꼴 결과를 보여 줍니다.
@@ -89,11 +90,12 @@ python build_db.py
 python build_db.py --api-key 발급받은키
 python build_db.py --source wikidata --min-term 20
 python build_db.py --source none --csv my_politicians.csv
+python build_db.py --source local
 
 uvicorn app:app --host 0.0.0.0 --port 8000
 ```
 
-`build_db.py` 는 위 예시 가운데 하나만 실행하면 됩니다. 얼굴 모델은 처음 실행할 때 `models/` 에 자동으로 내려받습니다.
+`build_db.py` 는 위 예시 가운데 하나만 실행하면 됩니다. 얼굴 모델은 처음 실행할 때 `models/` 에, 외모 모델은 Hugging Face 캐시에 자동으로 내려받습니다. GPU 가 있으면 외모 임베딩을 GPU 에서 계산합니다.
 
 | 주소 | 용도 |
 | --- | --- |
@@ -106,7 +108,7 @@ uvicorn app:app --host 0.0.0.0 --port 8000
 
 | 옵션 | 기본값 | 설명 |
 | --- | --- | --- |
-| `--source` | `auto` | `auto` 는 API 키가 있으면 `assembly`, 없으면 `wikidata`. `none` 은 CSV 만 사용 |
+| `--source` | `auto` | `auto` 는 API 키가 있으면 `assembly`, 없으면 `wikidata`. `local` 은 기존 DB 사진으로 임베딩만 다시 계산. `none` 은 CSV 만 사용 |
 | `--api-key` | 환경 변수 `ASSEMBLY_API_KEY` | 국회 Open API 키 |
 | `--min-term` | `0` | 위키데이터에서 이 대수 이상 국회의원만 사용 |
 | `--csv` | 없음 | 인물 CSV 추가, 여러 번 사용 가능 |
@@ -118,6 +120,7 @@ uvicorn app:app --host 0.0.0.0 --port 8000
 | --- | --- | --- |
 | `ADMIN_PASSWORD` | 없음 | 관리 페이지 비밀번호. 없으면 서버 컴퓨터(localhost)에서만 관리 가능 |
 | `LEADERBOARD_SIZE` | `20` | 랭킹에 보여 줄 기록 수 |
+| `APPEARANCE_WEIGHT` | `1` | 외모 유사도 반영 비율. `0` 이면 얼굴 유사도만 사용 |
 
 ### 테스트
 
@@ -132,7 +135,8 @@ GitHub Actions 가 push 와 pull request 마다 컴파일 검사와 테스트를
 ```
 .
 ├── app.py              FastAPI 서버, 매칭/관리/학습 API
-├── face_engine.py      얼굴 검출, 임베딩, 모델 자동 다운로드
+├── face_engine.py      얼굴 검출, 정렬, 얼굴 임베딩, 모델 자동 다운로드
+├── appearance.py       외모 임베딩 (CLIP)
 ├── mapper.py           학습된 매핑 모델 NumPy 추론
 ├── train.py            매핑 모델 학습 (PyTorch)
 ├── dataset.py          학습 데이터 폴더 관리
@@ -154,7 +158,8 @@ GitHub Actions 가 push 와 pull request 마다 컴파일 검사와 테스트를
 └── data/               생성 데이터 (git 제외)
     ├── photos/         정치인 사진
     ├── politicians.json
-    ├── embeddings.npy
+    ├── embeddings.npy  얼굴 임베딩
+    ├── appearance.npy  외모 임베딩
     ├── leaderboard.json 랭킹 기록
     └── model/
         ├── mapper.npz  학습된 매핑 모델 가중치

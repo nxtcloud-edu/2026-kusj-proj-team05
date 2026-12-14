@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import dataset
+from appearance import AppearanceEncoder
 from face_engine import FaceEngine
 from mapper import Mapper
 
@@ -26,10 +27,14 @@ TRAIN_LOG = MODEL_DIR / "train.log"
 LEADERBOARD_FILE = DATA_DIR / "leaderboard.json"
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 LEADERBOARD_SIZE = int(os.environ.get("LEADERBOARD_SIZE", "20"))
+APPEARANCE_WEIGHT = float(os.environ.get("APPEARANCE_WEIGHT", "1"))
+APPEARANCE_FILE = DATA_DIR / "appearance.npy"
 
 engine = FaceEngine()
 politicians = json.loads((DATA_DIR / "politicians.json").read_text(encoding="utf-8"))
 embeddings = np.load(DATA_DIR / "embeddings.npy")
+looks = np.load(APPEARANCE_FILE) if APPEARANCE_WEIGHT > 0 and APPEARANCE_FILE.exists() else None
+appearance = AppearanceEncoder() if looks is not None else None
 by_id = {p["id"]: i for i, p in enumerate(politicians)}
 mapper = Mapper(MODEL_DIR)
 lock = threading.Lock()
@@ -55,8 +60,19 @@ def ranked():
 leaderboard = load_leaderboard()
 
 
-def to_percent(sim):
-    return round(100 / (1 + math.exp(-(sim - 0.18) * 12)), 1)
+def standardize(sims):
+    return (sims - sims.mean()) / (sims.std() + 1e-9)
+
+
+def similarity(face):
+    score = standardize(embeddings @ mapper(face["feat"]))
+    if looks is not None:
+        score = score + APPEARANCE_WEIGHT * standardize(looks @ appearance.encode([face["head"]])[0])
+    return score
+
+
+def to_percent(score):
+    return round(100 / (1 + math.exp(-(score - 3.2) * 1.3)), 1)
 
 
 def require_admin(request: Request, x_admin_password: str = Header(default="")):
@@ -137,12 +153,13 @@ app = FastAPI()
 
 @app.post("/api/match")
 def match(body: MatchIn):
-    feat, box = engine.embed(decode_or_400(body.image))
-    if feat is None:
+    face = engine.analyze(decode_or_400(body.image))
+    if face is None:
         raise HTTPException(422, "얼굴을 찾지 못했습니다")
     mapper.reload()
-    sims = embeddings @ mapper(feat)
+    sims = similarity(face)
     best = int(np.argmax(sims))
+    box = face["box"]
     p = politicians[best]
     result = {"id": p["id"], "name": p["name"], "party": p["party"], "photo": p["photo"], "score": to_percent(float(sims[best]))}
     if not body.record:
