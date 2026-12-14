@@ -116,7 +116,7 @@
       $("total").textContent = total ? `${total}명 참여` : "";
     }
 
-    async function run(image, mirrored) {
+    async function run(image, mirrored, frames = []) {
       box.classList.add("hidden");
       shot.src = image;
       await shot.decode().catch(() => {});
@@ -128,7 +128,7 @@
       $("retry").classList.remove("hidden");
       msg("분석 중...");
       try {
-        const data = await api("/api/match", { method: "POST", body: { image, name: $("name").value.trim() } });
+        const data = await api("/api/match", { method: "POST", body: { image, frames, name: $("name").value.trim() } });
         placeBox(data.box, mirrored);
         box.classList.remove("hidden");
         renderResult(data);
@@ -143,9 +143,14 @@
       if (!named()) return;
       $("snap").disabled = true;
       count.classList.remove("hidden");
-      for (const n of [3, 2, 1]) { count.textContent = n; await sleep(300); }
+      const frames = [];
+      for (const n of [3, 2, 1]) {
+        count.textContent = n;
+        await sleep(300);
+        if (n > 1) frames.push(capture(video));
+      }
       count.classList.add("hidden");
-      await run(capture(video), true);
+      await run(capture(video), true, frames);
     };
     $("retry").onclick = reset;
     $("fileLabel").onclick = (e) => { if (!named()) e.preventDefault(); };
