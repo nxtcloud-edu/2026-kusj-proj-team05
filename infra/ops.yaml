@@ -1,0 +1,194 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Leaderboard table, logs, metrics, alarms and dashboard for the lookalike app
+
+Parameters:
+  Name:
+    Type: String
+    Default: kusj-dl-01-face
+  InstanceId:
+    Type: String
+  DistributionId:
+    Type: String
+  Stage:
+    Type: String
+    Default: full
+    AllowedValues: [base, full]
+    Description: Create the table and log group with base first, then switch to full once the account has tagged them
+
+Conditions:
+  Full: !Equals [!Ref Stage, full]
+
+Resources:
+  LeaderboardTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${Name}-leaderboard
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      PointInTimeRecoverySpecification: !If
+        - Full
+        - PointInTimeRecoveryEnabled: true
+        - !Ref AWS::NoValue
+
+  AppLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub ${Name}-app
+      RetentionInDays: !If [Full, 14, !Ref AWS::NoValue]
+
+  MatchLatencyFilter:
+    Condition: Full
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref AppLogs
+      FilterPattern: '{ $.event = "match" }'
+      MetricTransformations:
+        - MetricNamespace: !Ref Name
+          MetricName: MatchLatency
+          MetricValue: $.ms
+          Unit: Milliseconds
+
+  MatchCountFilter:
+    Condition: Full
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref AppLogs
+      FilterPattern: '{ $.event = "match" }'
+      MetricTransformations:
+        - MetricNamespace: !Ref Name
+          MetricName: Matches
+          MetricValue: "1"
+          DefaultValue: 0
+          Unit: Count
+
+  ServerErrorFilter:
+    Condition: Full
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref AppLogs
+      FilterPattern: '"HTTP/1.1\" 500"'
+      MetricTransformations:
+        - MetricNamespace: !Ref Name
+          MetricName: ServerErrors
+          MetricValue: "1"
+          DefaultValue: 0
+          Unit: Count
+
+  SlowMatchAlarm:
+    Condition: Full
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${Name}-slow-match
+      AlarmDescription: Matches take more than 8 seconds at p90
+      Namespace: !Ref Name
+      MetricName: MatchLatency
+      ExtendedStatistic: p90
+      Period: 300
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
+      Threshold: 8000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  ServerErrorAlarm:
+    Condition: Full
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${Name}-server-errors
+      AlarmDescription: The app returned 500 responses
+      Namespace: !Ref Name
+      MetricName: ServerErrors
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  EdgeErrorAlarm:
+    Condition: Full
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${Name}-edge-5xx
+      AlarmDescription: CloudFront cannot reach the origin
+      Namespace: AWS/CloudFront
+      MetricName: 5xxErrorRate
+      Dimensions:
+        - Name: DistributionId
+          Value: !Ref DistributionId
+        - Name: Region
+          Value: Global
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 10
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  InstanceHealthAlarm:
+    Condition: Full
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${Name}-instance-status
+      AlarmDescription: The EC2 instance fails its status checks
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref InstanceId
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: breaching
+
+  Dashboard:
+    Condition: Full
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Ref Name
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {"type": "metric", "x": 0, "y": 0, "width": 8, "height": 6, "properties": {
+              "title": "Matches", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+              "metrics": [["${Name}", "Matches"]]}},
+            {"type": "metric", "x": 8, "y": 0, "width": 8, "height": 6, "properties": {
+              "title": "Match latency (ms)", "region": "${AWS::Region}", "period": 300,
+              "metrics": [["${Name}", "MatchLatency", {"stat": "p50", "label": "p50"}], ["...", {"stat": "p90", "label": "p90"}]]}},
+            {"type": "metric", "x": 16, "y": 0, "width": 8, "height": 6, "properties": {
+              "title": "Server errors", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+              "metrics": [["${Name}", "ServerErrors"]]}},
+            {"type": "metric", "x": 0, "y": 6, "width": 8, "height": 6, "properties": {
+              "title": "CloudFront requests", "region": "us-east-1", "stat": "Sum", "period": 300,
+              "metrics": [["AWS/CloudFront", "Requests", "DistributionId", "${DistributionId}", "Region", "Global"]]}},
+            {"type": "metric", "x": 8, "y": 6, "width": 8, "height": 6, "properties": {
+              "title": "CloudFront error rate (%)", "region": "us-east-1", "stat": "Average", "period": 300,
+              "metrics": [["AWS/CloudFront", "4xxErrorRate", "DistributionId", "${DistributionId}", "Region", "Global"], [".", "5xxErrorRate", ".", ".", ".", "."]]}},
+            {"type": "metric", "x": 16, "y": 6, "width": 8, "height": 6, "properties": {
+              "title": "EC2 CPU (%)", "region": "${AWS::Region}", "stat": "Average", "period": 300,
+              "metrics": [["AWS/EC2", "CPUUtilization", "InstanceId", "${InstanceId}"]]}},
+            {"type": "alarm", "x": 0, "y": 12, "width": 24, "height": 3, "properties": {
+              "title": "Alarms",
+              "alarms": ["${SlowMatchAlarm.Arn}", "${ServerErrorAlarm.Arn}", "${EdgeErrorAlarm.Arn}", "${InstanceHealthAlarm.Arn}"]}},
+            {"type": "log", "x": 0, "y": 15, "width": 24, "height": 6, "properties": {
+              "title": "Recent matches", "region": "${AWS::Region}",
+              "query": "SOURCE '${Name}-app' | filter event = 'match' | fields @timestamp, ms, frames, score, recorded | sort @timestamp desc | limit 20",
+              "view": "table"}}
+          ]
+        }
+
+Outputs:
+  LeaderboardTable:
+    Value: !Ref LeaderboardTable
+  LogGroup:
+    Value: !Ref AppLogs
+  DashboardUrl:
+    Condition: Full
+    Value: !Sub https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${Name}

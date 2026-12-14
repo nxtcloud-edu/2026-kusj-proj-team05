@@ -129,6 +129,10 @@ def to_percent(score):
     return round(100 / (1 + math.exp(-(score - 3.2) * 1.3)), 1)
 
 
+def log_match(started, frames, score, recorded):
+    print(json.dumps({"event": "match", "ms": round((time.time() - started) * 1000), "frames": frames, "score": score, "recorded": recorded}), flush=True)
+
+
 def require_admin(request: Request, x_admin_password: str = Header(default="")):
     if ADMIN_PASSWORD:
         if x_admin_password != ADMIN_PASSWORD:
@@ -227,6 +231,7 @@ def add_frame(body: FrameIn):
 
 @app.post("/api/match")
 def match(body: MatchIn):
+    started = time.time()
     name = body.name.strip()[:20]
     if body.record and not name:
         raise HTTPException(422, "이름을 입력해 주세요")
@@ -248,6 +253,7 @@ def match(body: MatchIn):
     box = face["box"]
     p = politicians[best]
     result = {"id": p["id"], "name": p["name"], "party": p["party"], "photo": p["photo"], "score": to_percent(float(sims[best]))}
+    log_match(started, len(faces), result["score"], body.record)
     if not body.record:
         return {"box": box, "result": result}
     now = int(time.time())

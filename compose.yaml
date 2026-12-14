@@ -9,11 +9,20 @@ services:
     env_file:
       - path: .env
         required: false
+    environment:
+      AWS_DEFAULT_REGION: us-east-1
+      LEADERBOARD_TABLE: kusj-dl-01-face-leaderboard
     volumes:
       - ./data:/app/data
       - ./models:/app/models
       - ./dataset:/app/dataset
       - hf-cache:/cache/huggingface
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: us-east-1
+        awslogs-group: kusj-dl-01-face-app
+        awslogs-stream: kusj-dl-01-face-app
 
 volumes:
   hf-cache:
