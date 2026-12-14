@@ -78,25 +78,25 @@ def appearance_of(face):
 
 
 def describe(faces):
-    feat = unit(np.mean([f["feat"] for f in faces], 0))
+    feat = unit(np.mean([f["feat"] for f in faces if f.get("feat") is not None], 0))
     if looks is None:
         return feat, None
     prepared = [f["look"] for f in faces if f.get("look") is not None]
     if not prepared:
-        prepared = [appearance_of(f) for f in faces]
+        prepared = [appearance_of(f) for f in faces if "heads" in f]
     return feat, unit(np.mean(prepared, 0))
 
 
 def analyze_frame(image, session):
-    face = engine.analyze(engine.decode(image))
-    if face is None or looks is None:
-        return face
+    img, face = engine.detect(engine.decode(image))
+    if face is None:
+        return None
     with sessions_lock:
-        needs_look = not session["look"]
-        session["look"] = True
+        needs_look = looks is not None and not session["look"]
+        session["look"] = session["look"] or needs_look
     if needs_look:
-        face["look"] = appearance_of(face)
-    return face
+        return {"look": appearance_of({"heads": engine.heads(img, face)})}
+    return {"feat": engine.identity(img, face)}
 
 
 def open_session(key):
