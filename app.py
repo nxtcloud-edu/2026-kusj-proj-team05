@@ -29,6 +29,7 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 LEADERBOARD_SIZE = int(os.environ.get("LEADERBOARD_SIZE", "20"))
 APPEARANCE_WEIGHT = float(os.environ.get("APPEARANCE_WEIGHT", "1"))
 APPEARANCE_FILE = DATA_DIR / "appearance.npy"
+MAX_FRAMES = 4
 
 engine = FaceEngine()
 politicians = json.loads((DATA_DIR / "politicians.json").read_text(encoding="utf-8"))
@@ -64,10 +65,15 @@ def standardize(sims):
     return (sims - sims.mean()) / (sims.std() + 1e-9)
 
 
-def similarity(face):
-    score = standardize(embeddings @ mapper(face["feat"]))
+def unit(v):
+    return v / (np.linalg.norm(v) + 1e-9)
+
+
+def similarity(faces):
+    score = standardize(embeddings @ mapper(unit(np.mean([f["feat"] for f in faces], 0))))
     if looks is not None:
-        score = score + APPEARANCE_WEIGHT * standardize(looks @ appearance.encode([face["head"]])[0])
+        look = unit(appearance.encode_mean([f["heads"] for f in faces]).mean(0))
+        score = score + APPEARANCE_WEIGHT * standardize(looks @ look)
     return score
 
 
@@ -129,6 +135,7 @@ def public_group(g):
 
 class MatchIn(BaseModel):
     image: str
+    frames: list[str] = []
     name: str = ""
     record: bool = True
 
@@ -159,8 +166,9 @@ def match(body: MatchIn):
     face = engine.analyze(decode_or_400(body.image))
     if face is None:
         raise HTTPException(422, "얼굴을 찾지 못했습니다")
+    faces = [face] + [f for f in (engine.analyze(decode_or_400(x)) for x in body.frames[:MAX_FRAMES]) if f is not None]
     mapper.reload()
-    sims = similarity(face)
+    sims = similarity(faces)
     best = int(np.argmax(sims))
     box = face["box"]
     p = politicians[best]
