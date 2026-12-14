@@ -125,6 +125,7 @@ uvicorn app:app --host 0.0.0.0 --port 8000
 | --- | --- | --- |
 | `ADMIN_PASSWORD` | 없음 | 관리 페이지 비밀번호. 없으면 서버 컴퓨터(localhost)에서만 관리 가능 |
 | `LEADERBOARD_SIZE` | `20` | 랭킹에 보여 줄 기록 수 |
+| `LEADERBOARD_TABLE` | 없음 | 랭킹을 저장할 DynamoDB 테이블. 없으면 `data/leaderboard.json` |
 | `APPEARANCE_WEIGHT` | `1` | 외모 유사도 반영 비율. `0` 이면 얼굴 유사도만 사용 |
 | `SAME_PERSON_THRESHOLD` | `0.4` | 같은 사람으로 볼 얼굴 임베딩 코사인 유사도 |
 
@@ -134,29 +135,50 @@ uvicorn app:app --host 0.0.0.0 --port 8000
 python -m pytest
 ```
 
-GitHub Actions 가 push 와 pull request 마다 컴파일 검사와 테스트를 실행합니다.
+GitHub Actions 가 push 와 pull request 마다 컴파일 검사와 테스트를 실행하고, 통과하면 컨테이너 이미지가 빌드되는지 확인합니다.
 
 ### 배포
 
-AWS us-east-1 에 배포합니다. 앱은 EC2 한 대에서 Docker 컨테이너로 돌고, 그 앞에 CloudFront 를 두어 HTTPS 주소를 만듭니다. 카메라는 HTTPS 에서만 동작합니다.
+AWS us-east-1 에 배포합니다. 모든 AWS 리소스 이름은 `kusj-dl-01-` 로 시작합니다. 앱은 EC2 한 대에서 Docker 컨테이너로 돌고, 그 앞에 CloudFront 를 두어 HTTPS 주소를 만듭니다. 카메라는 HTTPS 에서만 동작합니다.
 
 ```
-브라우저 ── HTTPS ──> CloudFront ── HTTP :80 ──> EC2 (Docker: uvicorn :8000)
+브라우저 ── HTTPS ──> CloudFront ── HTTP :80 ──> EC2 kusj-dl-01-ec2 (Docker: uvicorn :8000)
+                                                    │
+                       DynamoDB 랭킹 <───────────────┤
+                       CloudWatch Logs ─> 지표 필터 ─> 알람, 대시보드
+GitHub main ── CI 통과 ──> EC2 배포 타이머가 2분마다 확인 후 재배포
 ```
 
 | 구성 | 내용 |
 | --- | --- |
 | 컨테이너 | `Dockerfile` (CPU 전용 PyTorch), `compose.yaml` 로 실행. uid 1000 으로 돌고 `data/`, `models/`, `dataset/` 와 모델 캐시는 볼륨 |
-| HTTPS | `infra/edge.yaml` CloudFormation 스택. 정적 파일과 API 모두 캐시하지 않고 원본으로 전달 |
+| HTTPS | `infra/edge.yaml` 스택 `kusj-dl-01-face-edge`. CloudFront, 정적 파일과 API 모두 캐시하지 않고 원본으로 전달 |
+| 랭킹 | `infra/ops.yaml` 스택 `kusj-dl-01-face-ops` 의 DynamoDB 테이블 `kusj-dl-01-face-leaderboard`. 인스턴스 역할로 접근 |
+| 로그와 지표 | 컨테이너 로그를 로그 그룹 `kusj-dl-01-face-app` 으로 보내고, 매칭마다 남기는 JSON 로그에서 지표 필터로 처리 시간, 매칭 수, 서버 오류 지표를 만듦 |
+| 알람 | 느린 매칭(p90 8초 초과), 서버 오류, CloudFront 5xx, EC2 상태 검사 |
+| 대시보드 | CloudWatch 대시보드 `kusj-dl-01-face`. 매칭 수, 처리 시간 p50/p90, 오류, CloudFront 요청, EC2 CPU, 최근 매칭 로그 |
+| 자동 배포 | GitHub Actions 가 테스트와 이미지 빌드를 확인하고, 서버의 `kusj-dl-01-face-deploy.timer` 가 2분마다 `main` 을 확인해 모든 검사가 통과한 새 커밋만 받아 다시 빌드 |
 | 비밀 값 | 서버의 `.env` 에 `ADMIN_PASSWORD` |
 
-서버에서 처음 실행할 때:
+계정 정책상 새로 만든 리소스에는 소유자 태그가 1분쯤 뒤에 붙고, 그 전에는 추가 설정을 바꿀 수 없습니다. 그래서 운영 스택은 두 단계로 만듭니다.
 
 ```bash
-docker compose up -d --build
+aws cloudformation deploy --stack-name kusj-dl-01-face-ops --template-file infra/ops.yaml \
+  --parameter-overrides InstanceId=<인스턴스 ID> DistributionId=<배포 ID> Stage=base
+aws cloudformation deploy --stack-name kusj-dl-01-face-ops --template-file infra/ops.yaml \
+  --parameter-overrides InstanceId=<인스턴스 ID> DistributionId=<배포 ID> Stage=full
 ```
 
-CloudFront 스택은 EC2 의 공인 DNS 이름을 원본으로 받습니다. 인스턴스를 다시 켜서 주소가 바뀌면 같은 명령으로 갱신합니다.
+서버를 처음 준비할 때:
+
+```bash
+git clone https://github.com/nxtcloud-edu/2026-kusj-proj-team05.git /opt/face
+cd /opt/face && docker compose up -d --build
+sudo cp infra/kusj-dl-01-face-deploy.* /etc/systemd/system/
+sudo systemctl enable --now kusj-dl-01-face-deploy.timer
+```
+
+CloudFront 스택은 EC2 의 공인 DNS 이름을 원본으로 받습니다. 계정에서 탄력적 IP 를 쓸 수 없어서, 인스턴스를 다시 켜서 주소가 바뀌면 같은 명령으로 갱신합니다.
 
 ```bash
 aws cloudformation deploy --stack-name kusj-dl-01-face-edge --template-file infra/edge.yaml \
@@ -172,6 +194,7 @@ aws cloudformation deploy --stack-name kusj-dl-01-face-edge --template-file infr
 ├── appearance.py       외모 임베딩 (CLIP)
 ├── visitors.py         같은 사람 인식과 결과 유지
 ├── mapper.py           학습된 매핑 모델 NumPy 추론
+├── storage.py          랭킹 저장소 (JSON 파일, DynamoDB)
 ├── train.py            매핑 모델 학습 (PyTorch)
 ├── dataset.py          학습 데이터 폴더 관리
 ├── build_db.py         정치인 사진 수집과 임베딩 DB 생성
@@ -179,7 +202,10 @@ aws cloudformation deploy --stack-name kusj-dl-01-face-edge --template-file infr
 ├── Dockerfile          서버 컨테이너 이미지
 ├── compose.yaml        컨테이너 실행 설정
 ├── infra/
-│   └── edge.yaml       CloudFront CloudFormation 템플릿
+│   ├── edge.yaml       CloudFront CloudFormation 템플릿
+│   ├── ops.yaml        DynamoDB, 로그, 지표, 알람, 대시보드 템플릿
+│   ├── deploy.sh       서버의 자동 배포 스크립트
+│   └── kusj-dl-01-face-deploy.*  자동 배포 systemd 서비스와 타이머
 ├── static/
 │   ├── index.html      닮은꼴 찾기와 랭킹 화면
 │   ├── admin.html      학습 데이터 관리와 학습 화면
