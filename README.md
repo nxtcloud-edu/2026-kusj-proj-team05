@@ -36,7 +36,7 @@ f(x) = normalize(x + W2 · relu(W1 · x + b1) + b2)
 | 지식 증류 | 정치인 임베딩 주변 노이즈와 여러 정치인을 섞은 가상 얼굴 | 사전학습 모델의 순위 분포를 따라가게 함 |
 | 임베딩 정규화 | 지식 증류와 같은 데이터 | 변환된 벡터가 원래 위치에서 멀어지지 않게 함 |
 
-가중치는 `data/model/mapper.npz` 로 저장되고, 서버가 NumPy 로 읽어 추론합니다.
+가중치는 `worker/data/model/mapper.npz` 로 저장되고, 워커가 NumPy 로 읽어 추론합니다.
 
 ```bash
 python train.py
@@ -78,9 +78,10 @@ p002,김철수,무소속,부산 중구,photos/kim.jpg
 
 ### 실행
 
-Python 3.10 이상과 Node.js 22 가 필요합니다. 학습에는 PyTorch 가 필요하고, CUDA 를 쓸 수 있으면 GPU 로 학습합니다.
+Python 3.10 이상, Node.js 22, yarn 이 필요합니다. 학습에는 PyTorch 가 필요하고, CUDA 를 쓸 수 있으면 GPU 로 학습합니다.
 
 ```bash
+cd worker
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
@@ -91,11 +92,13 @@ python build_db.py --source wikidata --min-term 20
 python build_db.py --source none --csv my_politicians.csv
 python build_db.py --source local
 
-cd frontend && npm ci && npm run generate && cd ..
-uvicorn app:app --host 0.0.0.0 --port 8000
+uvicorn app:app --port 8001
+
+cd ../frontend && npm ci && npm run generate
+cd ../backend && yarn install && yarn start
 ```
 
-화면만 고칠 때는 서버를 켠 채 `frontend` 에서 `npm run dev` 를 씁니다.
+화면만 고칠 때는 서버를 켠 채 `frontend` 에서 `npm run dev` 를 씁니다. `NODE_ENV=development` 로 백엔드를 켜면 `/docs` 에서 API 문서를 볼 수 있습니다.
 
 `build_db.py` 는 위 예시 가운데 하나만 실행하면 됩니다. 모델은 처음 실행할 때 자동으로 내려받습니다.
 
@@ -118,18 +121,20 @@ uvicorn app:app --host 0.0.0.0 --port 8000
 
 ### 서버 환경 변수
 
-| 변수 | 기본값 | 설명 |
-| --- | --- | --- |
-| `ADMIN_PASSWORD` | 없음 | 관리 페이지 비밀번호. 없으면 서버 컴퓨터(localhost)에서만 관리 가능 |
-| `LEADERBOARD_SIZE` | `20` | 랭킹에 보여 줄 기록 수 |
-| `LEADERBOARD_TABLE` | 없음 | 랭킹을 저장할 DynamoDB 테이블. 없으면 `data/leaderboard.json` |
-| `APPEARANCE_WEIGHT` | `1` | 외모 유사도 반영 비율. `0` 이면 얼굴 유사도만 사용 |
-| `SAME_PERSON_THRESHOLD` | `0.4` | 같은 사람으로 볼 얼굴 임베딩 코사인 유사도 |
+| 변수 | 대상 | 기본값 | 설명 |
+| --- | --- | --- | --- |
+| `ADMIN_PASSWORD` | backend | 없음 | 관리 페이지 비밀번호. 없으면 서버 컴퓨터(localhost)에서만 관리 가능 |
+| `LEADERBOARD_SIZE` | backend | `20` | 랭킹에 보여 줄 기록 수 |
+| `LEADERBOARD_TABLE` | backend | 없음 | 랭킹을 저장할 DynamoDB 테이블. 없으면 `worker/data/leaderboard.json` |
+| `WORKER_URL` | backend | `http://127.0.0.1:8001` | AI 워커 주소 |
+| `APPEARANCE_WEIGHT` | worker | `1` | 외모 유사도 반영 비율. `0` 이면 얼굴 유사도만 사용 |
+| `SAME_PERSON_THRESHOLD` | worker | `0.4` | 같은 사람으로 볼 얼굴 임베딩 코사인 유사도 |
 
 ### 테스트
 
 ```bash
-python -m pytest
+cd worker && python -m pytest
+cd backend && yarn test
 ```
 
 GitHub Actions 가 push 마다 테스트와 이미지 빌드를 확인합니다.
@@ -137,8 +142,8 @@ GitHub Actions 가 push 마다 테스트와 이미지 빌드를 확인합니다.
 ### 배포
 
 ```
-브라우저 ── HTTPS ──> CloudFront ── HTTP :80 ──> EC2 kusj-dl-01-ec2 (Docker: uvicorn :8000)
-                                                    │
+브라우저 ── HTTPS ──> CloudFront ── HTTP :80 ──> EC2 kusj-dl-01-ec2
+                                                    │  Docker: NestJS api ── HTTP ──> Python AI worker
                        DynamoDB 랭킹 <───────────────┤
                        CloudWatch Logs ─> 지표 필터 ─> 알람, 대시보드
 GitHub main ── CI 통과 ──> EC2 배포 타이머가 2분마다 확인 후 재배포
@@ -150,37 +155,23 @@ GitHub main ── CI 통과 ──> EC2 배포 타이머가 2분마다 확인 �
 
 ```
 .
-├── app.py              FastAPI 서버, 매칭/관리/학습 API
-├── face_engine.py      얼굴 검출, 정렬, 얼굴 임베딩, 모델 자동 다운로드
-├── appearance.py       외모 임베딩 (CLIP)
-├── visitors.py         같은 사람 인식과 결과 유지
-├── mapper.py           학습된 매핑 모델 NumPy 추론
-├── storage.py          랭킹 저장소 (JSON 파일, DynamoDB)
-├── train.py            매핑 모델 학습 (PyTorch)
-├── dataset.py          학습 데이터 폴더 관리
-├── build_db.py         정치인 사진 수집과 임베딩 DB 생성
-├── requirements.txt
-├── Dockerfile          서버 컨테이너 이미지
-├── compose.yaml        컨테이너 실행 설정
-├── infra/              AWS 템플릿과 배포 스크립트
+├── backend/            NestJS API (랭킹, 관리, 화면 제공)
+├── worker/             Python AI 워커
+│   ├── app.py          내부 추론 API
+│   ├── face_engine.py  얼굴 검출, 정렬, 얼굴 임베딩
+│   ├── appearance.py   외모 임베딩 (CLIP)
+│   ├── visitors.py     같은 사람 인식
+│   ├── mapper.py       매핑 모델 추론
+│   ├── train.py        매핑 모델 학습
+│   ├── dataset.py      학습 데이터 폴더 관리
+│   ├── build_db.py     정치인 사진 수집과 임베딩 DB 생성
+│   ├── models/         얼굴 모델 (git 제외)
+│   ├── dataset/        학습 데이터 (git 제외)
+│   └── data/           정치인 DB, 사진, 학습된 모델 (git 제외)
 ├── frontend/           Nuxt 화면 (닮은꼴 찾기, 관리)
-├── tests/              단위 테스트
-├── .github/workflows/  CI
-├── models/             얼굴 모델 (자동 다운로드, git 제외)
-├── dataset/            학습 데이터 (git 제외)
-│   └── <id>/
-│       ├── meta.json   이름, 라벨
-│       └── *.jpg       얼굴 사진
-└── data/               생성 데이터 (git 제외)
-    ├── photos/         정치인 사진
-    ├── politicians.json
-    ├── embeddings.npy  얼굴 임베딩
-    ├── appearance.npy  외모 임베딩
-    ├── leaderboard.json 랭킹 기록
-    └── model/
-        ├── mapper.npz  학습된 매핑 모델 가중치
-        ├── info.json   학습 지표
-        └── train.log   학습 로그
+├── infra/              AWS 템플릿과 배포 스크립트
+├── compose.yaml        api, worker 컨테이너 실행 설정
+└── .github/workflows/  CI
 ```
 
 ## API
