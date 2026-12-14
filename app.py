@@ -153,6 +153,9 @@ app = FastAPI()
 
 @app.post("/api/match")
 def match(body: MatchIn):
+    name = body.name.strip()[:20]
+    if body.record and not name:
+        raise HTTPException(422, "이름을 입력해 주세요")
     face = engine.analyze(decode_or_400(body.image))
     if face is None:
         raise HTTPException(422, "얼굴을 찾지 못했습니다")
@@ -166,7 +169,7 @@ def match(body: MatchIn):
         return {"box": box, "result": result}
     entry = {
         "id": uuid.uuid4().hex[:12],
-        "name": body.name.strip()[:20] or "익명",
+        "name": name,
         "politician": {"id": p["id"], "name": p["name"], "party": p["party"]},
         "score": result["score"],
         "created": int(time.time()),

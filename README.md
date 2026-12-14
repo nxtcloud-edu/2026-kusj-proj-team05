@@ -171,7 +171,7 @@ GitHub Actions 가 push 와 pull request 마다 컴파일 검사와 테스트를
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| POST | `/api/match` | `{image, name?, record?}` 얼굴 위치, 가장 닮은 정치인, 랭킹 기록과 순위 반환. `record: false` 면 기록하지 않음 |
+| POST | `/api/match` | `{image, name, record?}` 얼굴 위치, 가장 닮은 정치인, 랭킹 기록과 순위 반환. 기록할 때는 `name` 필수, `record: false` 면 기록하지 않음 |
 | GET | `/api/leaderboard` | 유사도 순 랭킹과 전체 참여 수 |
 | GET | `/api/politicians?q=` | 정치인 검색 (최대 50명) |
 | GET | `/api/admin/groups` | 학습 데이터 목록 |
