@@ -136,6 +136,33 @@ python -m pytest
 
 GitHub Actions 가 push 와 pull request 마다 컴파일 검사와 테스트를 실행합니다.
 
+### 배포
+
+AWS us-east-1 에 배포합니다. 앱은 EC2 한 대에서 Docker 컨테이너로 돌고, 그 앞에 CloudFront 를 두어 HTTPS 주소를 만듭니다. 카메라는 HTTPS 에서만 동작합니다.
+
+```
+브라우저 ── HTTPS ──> CloudFront ── HTTP :80 ──> EC2 (Docker: uvicorn :8000)
+```
+
+| 구성 | 내용 |
+| --- | --- |
+| 컨테이너 | `Dockerfile` (CPU 전용 PyTorch), `compose.yaml` 로 실행. uid 1000 으로 돌고 `data/`, `models/`, `dataset/` 와 모델 캐시는 볼륨 |
+| HTTPS | `infra/edge.yaml` CloudFormation 스택. 정적 파일과 API 모두 캐시하지 않고 원본으로 전달 |
+| 비밀 값 | 서버의 `.env` 에 `ADMIN_PASSWORD` |
+
+서버에서 처음 실행할 때:
+
+```bash
+docker compose up -d --build
+```
+
+CloudFront 스택은 EC2 의 공인 DNS 이름을 원본으로 받습니다. 인스턴스를 다시 켜서 주소가 바뀌면 같은 명령으로 갱신합니다.
+
+```bash
+aws cloudformation deploy --stack-name kusj-dl-01-face-edge --template-file infra/edge.yaml \
+  --parameter-overrides OriginDomain=<EC2 공인 DNS>
+```
+
 ## 프로젝트 디렉터리 구조
 
 ```
@@ -149,6 +176,10 @@ GitHub Actions 가 push 와 pull request 마다 컴파일 검사와 테스트를
 ├── dataset.py          학습 데이터 폴더 관리
 ├── build_db.py         정치인 사진 수집과 임베딩 DB 생성
 ├── requirements.txt
+├── Dockerfile          서버 컨테이너 이미지
+├── compose.yaml        컨테이너 실행 설정
+├── infra/
+│   └── edge.yaml       CloudFront CloudFormation 템플릿
 ├── static/
 │   ├── index.html      닮은꼴 찾기와 랭킹 화면
 │   ├── admin.html      학습 데이터 관리와 학습 화면
