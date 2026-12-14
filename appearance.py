@@ -39,3 +39,9 @@ class AppearanceEncoder:
                 e = self.model(pixel_values=x).image_embeds.float()
                 out.append(self.torch.nn.functional.normalize(e, dim=-1).cpu().numpy())
         return np.concatenate(out) if out else np.zeros((0, 768), np.float32)
+
+    def encode_mean(self, groups):
+        sizes = [len(g) for g in groups]
+        feats = self.encode([crop for g in groups for crop in g])
+        means = np.stack([part.mean(0) for part in np.split(feats, np.cumsum(sizes)[:-1])])
+        return means / np.linalg.norm(means, axis=1, keepdims=True)

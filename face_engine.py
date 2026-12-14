@@ -13,6 +13,8 @@ DETECTOR_URL = f"https://media.githubusercontent.com/media/opencv/opencv_zoo/mai
 RECOGNIZER_FILE = "w600k_r50.onnx"
 RECOGNIZER_ARCHIVE = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
 DETECT_RETRIES = [(0.25, 640), (0.5, 480), (0.25, 960)]
+FACE_VIEWS = [(0, 1.0), (-5, 1.0), (5, 1.0), (0, 0.94), (0, 1.06)]
+HEAD_SIZES = (1.1, 1.2, 1.3)
 ARCFACE_TEMPLATE = np.array(
     [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]],
     np.float32,
@@ -98,10 +100,25 @@ class FaceEngine:
         return cv2.cvtColor(img[y0:y1, x0:x1], cv2.COLOR_BGR2RGB)
 
     def identity(self, img, face):
-        blob = cv2.dnn.blobFromImage(self.align(img, face), 1 / 127.5, (112, 112), (127.5, 127.5, 127.5), swapRB=True)
+        aligned = self.align(img, face)
+        views = []
+        for angle, scale in FACE_VIEWS:
+            matrix = cv2.getRotationMatrix2D((56, 56), angle, scale)
+            view = cv2.warpAffine(aligned, matrix, (112, 112), borderMode=cv2.BORDER_REFLECT)
+            views += [view, cv2.flip(view, 1)]
+        blob = cv2.dnn.blobFromImages(views, 1 / 127.5, (112, 112), (127.5, 127.5, 127.5), swapRB=True)
         self.recognizer.setInput(blob)
-        feat = self.recognizer.forward().flatten().astype(np.float32)
+        feats = self.recognizer.forward().astype(np.float32)
+        feats /= np.linalg.norm(feats, axis=1, keepdims=True) + 1e-9
+        feat = feats.mean(0)
         return feat / (np.linalg.norm(feat) + 1e-9)
+
+    def heads(self, img, face):
+        crops = []
+        for size in HEAD_SIZES:
+            crop = self.head(img, face, size)
+            crops += [crop, np.ascontiguousarray(crop[:, ::-1])]
+        return crops
 
     @staticmethod
     def box(img, face):
@@ -113,7 +130,7 @@ class FaceEngine:
         img, face = self.detect(img)
         if face is None:
             return None
-        return {"feat": self.identity(img, face), "head": self.head(img, face), "box": self.box(img, face)}
+        return {"feat": self.identity(img, face), "heads": self.heads(img, face), "box": self.box(img, face)}
 
     def embed(self, img):
         result = self.analyze(img)
