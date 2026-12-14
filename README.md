@@ -78,7 +78,7 @@ p002,김철수,무소속,부산 중구,photos/kim.jpg
 
 ### 실행
 
-Python 3.10 이상이 필요합니다. 학습에는 PyTorch 가 필요하고, CUDA 를 쓸 수 있으면 GPU 로 학습합니다.
+Python 3.10 이상과 Node.js 22 가 필요합니다. 학습에는 PyTorch 가 필요하고, CUDA 를 쓸 수 있으면 GPU 로 학습합니다.
 
 ```bash
 python -m venv .venv
@@ -91,8 +91,11 @@ python build_db.py --source wikidata --min-term 20
 python build_db.py --source none --csv my_politicians.csv
 python build_db.py --source local
 
+cd frontend && npm ci && npm run generate && cd ..
 uvicorn app:app --host 0.0.0.0 --port 8000
 ```
+
+화면만 고칠 때는 서버를 켠 채 `frontend` 에서 `npm run dev` 를 씁니다.
 
 `build_db.py` 는 위 예시 가운데 하나만 실행하면 됩니다. 모델은 처음 실행할 때 자동으로 내려받습니다.
 
@@ -160,12 +163,7 @@ GitHub main ── CI 통과 ──> EC2 배포 타이머가 2분마다 확인 �
 ├── Dockerfile          서버 컨테이너 이미지
 ├── compose.yaml        컨테이너 실행 설정
 ├── infra/              AWS 템플릿과 배포 스크립트
-├── static/
-│   ├── index.html      닮은꼴 찾기와 랭킹 화면
-│   ├── admin.html      학습 데이터 관리와 학습 화면
-│   ├── camera.js       카메라 촬영, 파일 읽기
-│   ├── api.js          API 호출, HTML 이스케이프
-│   └── style.css
+├── frontend/           Nuxt 화면 (닮은꼴 찾기, 관리)
 ├── tests/              단위 테스트
 ├── .github/workflows/  CI
 ├── models/             얼굴 모델 (자동 다운로드, git 제외)
