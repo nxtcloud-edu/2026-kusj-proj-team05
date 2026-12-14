@@ -276,13 +276,13 @@ def main():
             }
         )
         feats.append(face["feat"])
-        heads.append(face["head"])
+        heads.append(face["heads"])
     print()
 
     if not feats:
         raise SystemExit("임베딩된 인물이 없습니다")
     print("외모 임베딩 계산 중...")
-    looks = AppearanceEncoder().encode(heads)
+    looks = AppearanceEncoder().encode_mean(heads)
     np.save(DATA_DIR / "embeddings.npy", np.stack(feats))
     np.save(DATA_DIR / "appearance.npy", looks)
     (DATA_DIR / "politicians.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
