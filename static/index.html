@@ -134,7 +134,7 @@
     $("snap").onclick = async () => {
       $("snap").disabled = true;
       count.classList.remove("hidden");
-      for (const n of [3, 2, 1]) { count.textContent = n; await sleep(700); }
+      for (const n of [3, 2, 1]) { count.textContent = n; await sleep(300); }
       count.classList.add("hidden");
       await run(capture(video), true);
     };

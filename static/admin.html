@@ -130,7 +130,7 @@
       const video = $("video");
       if (!video.srcObject) return msg("카메라가 없습니다.", true);
       $("count").classList.remove("hidden");
-      for (const c of [3, 2, 1]) { $("count").textContent = c; await sleep(600); }
+      for (const c of [3, 2, 1]) { $("count").textContent = c; await sleep(300); }
       for (let i = 0; i < n; i++) {
         $("count").textContent = `${i + 1}/${n}`;
         state.shots.push({ data: capture(video), mirrored: true });
