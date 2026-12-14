@@ -53,12 +53,29 @@
     const video = $("video"), shot = $("shot"), box = $("box"), count = $("count");
     const msg = (text, error = false) => { $("msg").textContent = text; $("msg").classList.toggle("error", error); };
 
+    const ua = navigator.userAgent;
+    const mobile = /Android|iPhone|iPad|iPod/i.test(ua);
+    const inApp = /KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER\(inapp|DaumApps|everytimeApp|; wv\)/i.test(ua);
+    const narrow = window.matchMedia("(max-width: 960px)");
+
+    if (/KAKAOTALK/i.test(ua)) location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
+
+    function useCameraApp() {
+      $("file").setAttribute("capture", "user");
+      $("fileLabel").querySelector("span").textContent = "카메라 앱으로 찍기";
+      $("snap").classList.add("hidden");
+    }
+
     setupCamera(video, $("camera"))
       .then(() => {
         $("snap").disabled = false;
         msg("얼굴이 화면 가운데에 오도록 해 주세요.");
       })
-      .catch(() => msg("카메라를 사용할 수 없습니다. 사진 파일로 해 보세요.", true));
+      .catch(() => {
+        if (!mobile) return msg("카메라를 사용할 수 없습니다. 사진 파일로 해 보세요.", true);
+        useCameraApp();
+        msg(inApp ? "앱 안에서는 카메라를 쓸 수 없어요. Chrome이나 Safari로 열거나 아래 버튼으로 찍어 주세요." : "카메라를 쓸 수 없어요. 아래 버튼으로 찍어 주세요.", true);
+      });
 
     function named() {
       if ($("name").value.trim()) return true;
@@ -137,6 +154,7 @@
         renderResult(data);
         await loadLeaderboard(data.entry.id);
         msg("완료!");
+        if (narrow.matches) $("match").scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (e) {
         msg(e.message, true);
       }
