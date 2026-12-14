@@ -74,6 +74,8 @@
       $("retry").classList.add("hidden");
       $("snap").classList.remove("hidden");
       $("snap").disabled = !video.srcObject;
+      $("name").value = "";
+      $("name").focus();
       msg("얼굴이 화면 가운데에 오도록 해 주세요.");
     }
 
