@@ -11,10 +11,11 @@ def unit(v):
 
 
 class Visitors:
-    def __init__(self, threshold=0.4, capacity=1000, sticky=0.5, path=None):
+    def __init__(self, threshold=0.4, capacity=1000, sticky=0.5, spread=0.0, path=None):
         self.threshold = threshold
         self.capacity = capacity
         self.sticky = sticky
+        self.spread = spread
         self.people = OrderedDict()
         self.lock = threading.Lock()
         self.next_id = 0
@@ -100,7 +101,11 @@ class Visitors:
 
     def choose(self, key, scores):
         with self.lock:
-            best = int(np.argmax(scores))
+            counts = np.zeros(len(scores))
+            for other, p in self.people.items():
+                if other != key and p["choice"] is not None and p["choice"] < len(scores):
+                    counts[p["choice"]] += 1
+            best = int(np.argmax(scores - self.spread * np.log1p(counts)))
             person = self.people.get(key)
             if person is None:
                 return best

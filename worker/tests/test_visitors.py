@@ -38,6 +38,16 @@ def test_choice_sticks_unless_clearly_beaten():
     assert v.choose(key, np.array([1.0, 1.6, 0.0])) == 1
 
 
+def test_close_scores_spread_across_politicians():
+    v = Visitors(threshold=0.99, spread=0.4)
+    first, _, _ = v.recall(vec(0))
+    assert v.choose(first, np.array([1.0, 0.9, 0.0])) == 0
+    second, _, _ = v.recall(vec(1))
+    assert v.choose(second, np.array([1.0, 0.9, 0.0])) == 1
+    third, _, _ = v.recall(vec(2))
+    assert v.choose(third, np.array([2.0, 0.9, 0.0])) == 0
+
+
 def test_capacity_drops_oldest():
     v = Visitors(threshold=0.99, capacity=2)
     for seed in range(3):

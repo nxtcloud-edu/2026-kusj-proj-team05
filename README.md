@@ -129,6 +129,7 @@ cd ../backend && yarn install && yarn start
 | `WORKER_URL` | backend | `http://127.0.0.1:8001` | AI 워커 주소 |
 | `APPEARANCE_WEIGHT` | worker | `1` | 외모 유사도 반영 비율. `0` 이면 얼굴 유사도만 사용 |
 | `SAME_PERSON_THRESHOLD` | worker | `0.4` | 같은 사람으로 볼 얼굴 임베딩 코사인 유사도 |
+| `MATCH_SPREAD` | worker | `0.4` | 점수가 비슷할 때 이미 많이 나온 정치인을 피하는 정도. `0` 이면 끔 |
 
 ### 테스트
 

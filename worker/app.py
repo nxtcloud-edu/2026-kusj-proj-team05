@@ -28,6 +28,7 @@ APPEARANCE_FILE = DATA_DIR / "appearance.npy"
 MAX_FRAMES = 4
 SESSION_TTL = 120
 SAME_PERSON_THRESHOLD = float(os.environ.get("SAME_PERSON_THRESHOLD", "0.4"))
+MATCH_SPREAD = float(os.environ.get("MATCH_SPREAD", "0.4"))
 
 engine = FaceEngine()
 politicians = json.loads((DATA_DIR / "politicians.json").read_text(encoding="utf-8"))
@@ -35,7 +36,7 @@ embeddings = np.load(DATA_DIR / "embeddings.npy")
 looks = np.load(APPEARANCE_FILE) if APPEARANCE_WEIGHT > 0 and APPEARANCE_FILE.exists() else None
 appearance = AppearanceEncoder() if looks is not None else None
 mapper = Mapper(MODEL_DIR, embeddings)
-visitors = Visitors(SAME_PERSON_THRESHOLD, path=DATA_DIR / "visitors.npz")
+visitors = Visitors(SAME_PERSON_THRESHOLD, spread=MATCH_SPREAD, path=DATA_DIR / "visitors.npz")
 lock = threading.Lock()
 worker = ThreadPoolExecutor(max_workers=1)
 sessions = {}
