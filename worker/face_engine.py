@@ -13,6 +13,7 @@ DETECTOR_FILE = "face_detection_yunet_2023mar.onnx"
 DETECTOR_URL = f"https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/{DETECTOR_FILE}"
 RECOGNIZER_FILE = "w600k_r50.onnx"
 RECOGNIZER_ARCHIVE = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
+DETECT_SIZES = (1280, 640)
 DETECT_RETRIES = [(0.25, 640), (0.5, 480), (0.25, 960)]
 FACE_VIEWS = [(0, 1.0), (-5, 1.0), (5, 1.0), (0, 0.94), (0, 1.06)]
 HEAD_SIZES = (1.2,)
@@ -66,24 +67,31 @@ class FaceEngine:
             return None
         return max(faces, key=lambda f: f[2] * f[3])
 
+    def find_scaled(self, img, pad, size):
+        h, w = img.shape[:2]
+        p = int(max(h, w) * pad)
+        padded = cv2.copyMakeBorder(img, p, p, p, p, cv2.BORDER_CONSTANT, value=0) if p else img
+        k = min(1.0, size / max(padded.shape[:2]))
+        scaled = padded if k == 1.0 else cv2.resize(padded, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+        face = self.find(scaled)
+        if face is None:
+            return None
+        face = face.copy()
+        face[:14] /= k
+        face[[0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]] -= p
+        return face
+
     def detect(self, img):
         h, w = img.shape[:2]
         if max(h, w) > 1280:
             k = 1280 / max(h, w)
             img = cv2.resize(img, (int(w * k), int(h * k)))
-            h, w = img.shape[:2]
-        face = self.find(img)
-        if face is not None:
-            return img, face
+        faces = [f for f in (self.find_scaled(img, 0, size) for size in DETECT_SIZES) if f is not None]
+        if faces:
+            return img, max(faces, key=lambda f: f[14])
         for pad, size in DETECT_RETRIES:
-            p = int(max(h, w) * pad)
-            padded = cv2.copyMakeBorder(img, p, p, p, p, cv2.BORDER_CONSTANT, value=0)
-            k = size / max(padded.shape[:2])
-            face = self.find(cv2.resize(padded, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
+            face = self.find_scaled(img, pad, size)
             if face is not None:
-                face = face.copy()
-                face[:14] /= k
-                face[[0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]] -= p
                 return img, face
         return img, None
 
