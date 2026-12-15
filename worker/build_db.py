@@ -2,6 +2,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import time
 from pathlib import Path
 from urllib.parse import unquote
@@ -24,14 +25,19 @@ WIKIDATA_URL = "https://query.wikidata.org/sparql"
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 THUMB_WIDTH = 500
 WIKIDATA_QUERY = """
-SELECT ?p ?name ?img (MAX(?termNo) AS ?last) (SAMPLE(?partyName) AS ?party) WHERE {
+SELECT ?p ?name ?img (MAX(?termNo) AS ?last) (SAMPLE(?partyName) AS ?party) (SAMPLE(?article) AS ?title) WHERE {
   ?p p:P39 ?st ; wdt:P18 ?img .
   ?st ps:P39 wd:Q14850694 .
   OPTIONAL { ?st pq:P2937 ?term . ?term wdt:P1545 ?termNo . }
   OPTIONAL { ?p wdt:P102 ?partyItem . ?partyItem rdfs:label ?partyName . FILTER(LANG(?partyName) = "ko") }
+  OPTIONAL { ?page schema:about ?p ; schema:isPartOf <https://ko.wikipedia.org/> ; schema:name ?article . }
   ?p rdfs:label ?name . FILTER(LANG(?name) = "ko")
 } GROUP BY ?p ?name ?img
 """
+
+
+def display_name(name):
+    return re.sub(r"\s*\([^)]*\)$", "", name).strip()
 
 
 def fetch_members(api_key):
@@ -93,7 +99,7 @@ def fetch_wikidata(min_term, refresh):
         people.append(
             {
                 "id": qid,
-                "name": b["name"]["value"],
+                "name": display_name(b.get("title", b["name"])["value"]),
                 "party": b.get("party", {}).get("value", ""),
                 "district": f"제{term}대 국회의원" if term else "국회의원",
                 "file": unquote(b["img"]["value"].rsplit("/", 1)[1]),
@@ -190,7 +196,7 @@ def read_local():
     if not path.exists():
         raise SystemExit("기존 DB가 없습니다: 먼저 다른 소스로 빌드하세요")
     people = json.loads(path.read_text(encoding="utf-8"))
-    return [{**p, "source": str(PHOTO_DIR / f"{p['id']}.jpg")} for p in people]
+    return [{**p, "name": display_name(p["name"]), "source": str(PHOTO_DIR / f"{p['id']}.jpg")} for p in people]
 
 
 def load_photo(person, refresh):
