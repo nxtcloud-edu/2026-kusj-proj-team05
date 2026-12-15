@@ -36,8 +36,16 @@ SELECT ?p ?name ?img (MAX(?termNo) AS ?last) (SAMPLE(?partyName) AS ?party) (SAM
 """
 
 
-def display_name(name):
-    return re.sub(r"\s*\([^)]*\)$", "", name).strip()
+def split_name(name):
+    m = re.match(r"^(.*?)\s*(\([^)]*\))?$", name.strip())
+    return m.group(1), m.group(2) or ""
+
+
+def display_name(label, title=None):
+    base, suffix = split_name(label)
+    if title:
+        base = split_name(title)[0]
+    return f"{base} {suffix}".strip()
 
 
 def fetch_members(api_key):
@@ -99,7 +107,7 @@ def fetch_wikidata(min_term, refresh):
         people.append(
             {
                 "id": qid,
-                "name": display_name(b.get("title", b["name"])["value"]),
+                "name": display_name(b["name"]["value"], b.get("title", {}).get("value")),
                 "party": b.get("party", {}).get("value", ""),
                 "district": f"제{term}대 국회의원" if term else "국회의원",
                 "file": unquote(b["img"]["value"].rsplit("/", 1)[1]),
@@ -196,7 +204,7 @@ def read_local():
     if not path.exists():
         raise SystemExit("기존 DB가 없습니다: 먼저 다른 소스로 빌드하세요")
     people = json.loads(path.read_text(encoding="utf-8"))
-    return [{**p, "name": display_name(p["name"]), "source": str(PHOTO_DIR / f"{p['id']}.jpg")} for p in people]
+    return [{**p, "source": str(PHOTO_DIR / f"{p['id']}.jpg")} for p in people]
 
 
 def load_photo(person, refresh):
