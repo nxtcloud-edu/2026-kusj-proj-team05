@@ -151,6 +151,8 @@ GitHub main ── CI 통과 ──> EC2 배포 타이머가 2분마다 확인 �
 
 인스턴스를 켤 때는 CloudFront 원본 주소도 갱신되도록 `python infra/start.py --profile <AWS 프로필>` 을 씁니다.
 
+소개 페이지(`site/`)는 S3 정적 웹사이트로 올립니다: `aws s3 cp site/index.html s3://kusj-dl-01-face-site/`
+
 ## 프로젝트 디렉터리 구조
 
 ```
@@ -169,6 +171,7 @@ GitHub main ── CI 통과 ──> EC2 배포 타이머가 2분마다 확인 �
 │   ├── dataset/        학습 데이터 (git 제외)
 │   └── data/           정치인 DB, 사진, 학습된 모델 (git 제외)
 ├── frontend/           Nuxt 화면 (닮은꼴 찾기, 관리)
+├── site/               서비스 소개 정적 페이지 (S3)
 ├── infra/              AWS 템플릿과 배포 스크립트
 ├── compose.yaml        api, worker 컨테이너 실행 설정
 └── .github/workflows/  CI
