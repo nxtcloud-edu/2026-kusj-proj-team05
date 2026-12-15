@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>議員相 — 나와 닮은 국회의원 찾기</title>
+<meta name="description" content="웹캠으로 얼굴을 찍으면 가장 닮은 국회의원을 찾아 주는 서비스">
+<style>
+  :root { --bg: #0b0b0c; --surface: #151517; --line: #26262a; --text: #f2f2f3; --muted: #9a9aa2; --accent: #ff6a3d; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; line-height: 1.6; }
+  a { color: inherit; text-decoration: none; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 22px 0; }
+  header b { font-size: 20px; letter-spacing: 0.04em; }
+  header a { color: var(--muted); font-size: 14px; }
+  header a:hover { color: var(--text); }
+  .hero { padding: 96px 0 88px; }
+  .hero h1 { font-size: clamp(56px, 11vw, 120px); line-height: 1; letter-spacing: 0.02em; }
+  .hero p { margin-top: 24px; font-size: clamp(18px, 2.4vw, 22px); color: var(--muted); max-width: 560px; }
+  .hero p strong { color: var(--text); font-weight: 600; }
+  .cta { display: inline-block; margin-top: 40px; padding: 16px 30px; border-radius: 999px; background: var(--text); color: var(--bg); font-weight: 700; font-size: 17px; transition: transform .15s; }
+  .cta:hover { transform: translateY(-2px); }
+  .cta span { color: var(--accent); margin-left: 6px; }
+  section { padding: 72px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 14px; color: var(--accent); letter-spacing: 0.12em; margin-bottom: 28px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
+  .card i { font-style: normal; font-size: 13px; color: var(--muted); }
+  .card h3 { font-size: 20px; margin: 10px 0 8px; }
+  .card p { color: var(--muted); font-size: 15px; }
+  .stack { display: flex; flex-wrap: wrap; gap: 10px; }
+  .stack span { border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; font-size: 14px; color: var(--muted); }
+  .flow { margin-top: 28px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 24px; font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 13px; color: var(--muted); overflow-x: auto; white-space: pre; }
+  ul.plain { list-style: none; display: grid; gap: 14px; }
+  ul.plain li { padding-left: 22px; position: relative; color: var(--muted); }
+  ul.plain li::before { content: ""; position: absolute; left: 0; top: 11px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  ul.plain li strong { color: var(--text); font-weight: 600; }
+  footer { padding: 40px 0 56px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  @media (max-width: 760px) {
+    .grid { grid-template-columns: 1fr; }
+    .hero { padding: 64px 0 56px; }
+    section { padding: 56px 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <b>議員相</b>
+    <a href="https://d2hcqokzayw8zw.cloudfront.net">서비스 바로가기 →</a>
+  </header>
+
+  <div class="hero">
+    <h1>議員相</h1>
+    <p>카메라 앞에 서면 <strong>나와 가장 닮은 국회의원</strong>을 찾아 드립니다. 이름을 적고 사진 한 장이면 끝.</p>
+    <a class="cta" href="https://d2hcqokzayw8zw.cloudfront.net">지금 찾아보기<span>→</span></a>
+  </div>
+
+  <section>
+    <h2>HOW IT WORKS</h2>
+    <div class="grid">
+      <div class="card"><i>01</i><h3>이름 입력</h3><p>랭킹에 표시될 이름을 적습니다.</p></div>
+      <div class="card"><i>02</i><h3>사진 찍기</h3><p>카운트다운 동안 여러 장을 찍어 가장 잘 나온 얼굴로 분석합니다.</p></div>
+      <div class="card"><i>03</i><h3>결과 확인</h3><p>닮은 국회의원과 유사도, 전체 참여자 중 순위를 바로 보여 줍니다.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>FEATURES</h2>
+    <div class="grid">
+      <div class="card"><h3>얼굴 인식</h3><p>얼굴을 찾고 눈·코·입 위치로 정렬한 뒤 얼굴 특징을 비교합니다.</p></div>
+      <div class="card"><h3>실시간 랭킹</h3><p>같은 사람이 다시 찍으면 새 항목 대신 기존 기록을 갱신합니다.</p></div>
+      <div class="card"><h3>어디서나</h3><p>PC 웹캠, 휴대폰 카메라, 사진 파일 모두 지원합니다.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>ARCHITECTURE</h2>
+    <div class="stack">
+      <span>Nuxt</span><span>NestJS</span><span>Python · FastAPI</span><span>OpenCV</span><span>CloudFront</span><span>EC2 · Docker</span><span>DynamoDB</span><span>S3</span><span>CloudWatch</span><span>GitHub Actions</span>
+    </div>
+    <div class="flow">브라우저 ── HTTPS ──▶ CloudFront ──▶ EC2 (nginx)
+                                      ├─▶ api (NestJS) ──▶ worker (Python · 얼굴 분석)
+                                      └─▶ DynamoDB (랭킹)
+
+GitHub main ── CI 통과 ──▶ 블루그린 무중단 배포</div>
+  </section>
+
+  <section>
+    <h2>PRIVACY</h2>
+    <ul class="plain">
+      <li><strong>촬영한 사진은 저장하지 않습니다.</strong> 분석하는 동안 메모리에서만 쓰고 바로 버립니다.</li>
+      <li>랭킹에는 입력한 이름, 닮은 국회의원, 유사도만 남습니다.</li>
+      <li>같은 사람 확인을 위한 얼굴 특징값(사진으로 되돌릴 수 없는 숫자)만 보관하며, 랭킹 초기화 시 함께 삭제됩니다.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <span>議員相 · Team 05</span>
+    <span>재미로 즐겨 주세요. 결과는 정치적 의미가 없습니다.</span>
+  </footer>
+</div>
+</body>
+</html>
