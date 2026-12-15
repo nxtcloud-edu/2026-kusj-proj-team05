@@ -19,9 +19,6 @@ Resources:
         IgnorePublicAcls: true
         BlockPublicPolicy: false
         RestrictPublicBuckets: false
-      Tags:
-        - Key: Name
-          Value: !Ref Name
 
   BucketPolicy:
     Type: AWS::S3::BucketPolicy
