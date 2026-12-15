@@ -15,6 +15,7 @@ RECOGNIZER_FILE = "w600k_r50.onnx"
 RECOGNIZER_ARCHIVE = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
 DETECT_SIZES = (1280, 640)
 DETECT_MARGIN = 0.1
+MIN_FACE_NORM = 14.0
 DETECT_RETRIES = [(0.25, 640), (0.5, 480), (0.25, 960)]
 FACE_VIEWS = [(0, 1.0), (-5, 1.0), (5, 1.0), (0, 0.94), (0, 1.06)]
 HEAD_SIZES = (1.2,)
@@ -123,8 +124,10 @@ class FaceEngine:
         with self.lock:
             self.recognizer.setInput(blob)
             feats = self.recognizer.forward().astype(np.float32)
-        feats /= np.linalg.norm(feats, axis=1, keepdims=True) + 1e-9
-        feat = feats.mean(0)
+        norms = np.linalg.norm(feats, axis=1, keepdims=True)
+        if norms.mean() < MIN_FACE_NORM:
+            return None
+        feat = (feats / (norms + 1e-9)).mean(0)
         return feat / (np.linalg.norm(feat) + 1e-9)
 
     def heads(self, img, face):
@@ -144,7 +147,10 @@ class FaceEngine:
         img, face = self.detect(img)
         if face is None:
             return None
-        return {"feat": self.identity(img, face), "heads": self.heads(img, face), "box": self.box(img, face)}
+        feat = self.identity(img, face)
+        if feat is None:
+            return None
+        return {"feat": feat, "heads": self.heads(img, face), "box": self.box(img, face)}
 
     def embed(self, img):
         result = self.analyze(img)
