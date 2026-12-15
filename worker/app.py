@@ -23,7 +23,8 @@ ROOT = Path(__file__).parent
 DATA_DIR = ROOT / "data"
 MODEL_DIR = DATA_DIR / "model"
 TRAIN_LOG = MODEL_DIR / "train.log"
-APPEARANCE_WEIGHT = float(os.environ.get("APPEARANCE_WEIGHT", "1"))
+APPEARANCE_WEIGHT = float(os.environ.get("APPEARANCE_WEIGHT", "0.3"))
+BLEND_SCALE = 1.5
 APPEARANCE_FILE = DATA_DIR / "appearance.npy"
 MAX_FRAMES = 4
 SESSION_TTL = 120
@@ -104,7 +105,7 @@ def collect_frames(jobs):
 def similarity(feat, look):
     score = standardize(embeddings @ mapper(feat))
     if look is not None:
-        score = score + APPEARANCE_WEIGHT * standardize(looks @ look)
+        score = standardize(score + APPEARANCE_WEIGHT * standardize(looks @ look)) * BLEND_SCALE
     return score
 
 

@@ -127,7 +127,7 @@ cd ../backend && yarn install && yarn start
 | `LEADERBOARD_SIZE` | backend | `20` | 랭킹에 보여 줄 기록 수 |
 | `LEADERBOARD_TABLE` | backend | 없음 | 랭킹을 저장할 DynamoDB 테이블. 없으면 `worker/data/leaderboard.json` |
 | `WORKER_URL` | backend | `http://127.0.0.1:8001` | AI 워커 주소 |
-| `APPEARANCE_WEIGHT` | worker | `1` | 외모 유사도 반영 비율. `0` 이면 얼굴 유사도만 사용 |
+| `APPEARANCE_WEIGHT` | worker | `0.3` | 외모 유사도 반영 비율. `0` 이면 얼굴 유사도만 사용 |
 | `SAME_PERSON_THRESHOLD` | worker | `0.4` | 같은 사람으로 볼 얼굴 임베딩 코사인 유사도 |
 
 ### 테스트
