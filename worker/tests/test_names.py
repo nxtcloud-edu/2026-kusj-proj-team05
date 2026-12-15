@@ -1,4 +1,4 @@
-from build_db import display_name
+from names import display_name
 
 
 def test_display_name_keeps_the_label_suffix():

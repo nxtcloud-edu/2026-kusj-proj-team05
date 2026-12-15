@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install numpy pytest
-      - run: python -m compileall -q app.py appearance.py build_db.py dataset.py face_engine.py mapper.py train.py visitors.py
+      - run: python -m compileall -q app.py appearance.py build_db.py dataset.py face_engine.py mapper.py names.py train.py visitors.py
       - run: python -m pytest -q
 
   backend:

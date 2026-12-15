@@ -2,7 +2,6 @@ import argparse
 import csv
 import json
 import os
-import re
 import time
 from pathlib import Path
 from urllib.parse import unquote
@@ -13,6 +12,7 @@ import requests
 
 from appearance import AppearanceEncoder
 from face_engine import FaceEngine
+from names import display_name
 
 ROOT = Path(__file__).parent
 DATA_DIR = ROOT / "data"
@@ -34,18 +34,6 @@ SELECT ?p ?name ?img (MAX(?termNo) AS ?last) (SAMPLE(?partyName) AS ?party) (SAM
   ?p rdfs:label ?name . FILTER(LANG(?name) = "ko")
 } GROUP BY ?p ?name ?img
 """
-
-
-def split_name(name):
-    m = re.match(r"^(.*?)\s*(\([^)]*\))?$", name.strip())
-    return m.group(1), m.group(2) or ""
-
-
-def display_name(label, title=None):
-    base, suffix = split_name(label)
-    if title:
-        base = split_name(title)[0]
-    return f"{base} {suffix}".strip()
 
 
 def fetch_members(api_key):
