@@ -4,6 +4,7 @@ type Entry = { id: string; name: string; score: number; politician: Politician }
 type Match = { box: number[]; result: Politician & { score: number }; entry: Entry; total: number; rank: number };
 
 const HINT = "얼굴이 화면 가운데에 오도록 해 주세요.";
+const LEADERBOARD_INTERVAL = 5000;
 
 const { video, cameras, cameraId, live, start, choose } = useCamera();
 const message = useMessage("카메라를 켜는 중...");
@@ -23,6 +24,8 @@ const total = ref(0);
 const highlight = ref("");
 const cameraApp = ref(false);
 
+let timer: ReturnType<typeof setInterval> | undefined;
+
 const ua = import.meta.client ? navigator.userAgent : "";
 const mobile = /Android|iPhone|iPad|iPod/i.test(ua);
 const inApp = /KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER\(inapp|DaumApps|everytimeApp|; wv\)/i.test(ua);
@@ -41,8 +44,19 @@ onMounted(() => {
         true,
       );
     });
-  loadLeaderboard().catch(() => {});
+  refreshLeaderboard();
+  timer = setInterval(refreshLeaderboard, LEADERBOARD_INTERVAL);
+  document.addEventListener("visibilitychange", refreshLeaderboard);
 });
+
+onBeforeUnmount(() => {
+  clearInterval(timer);
+  document.removeEventListener("visibilitychange", refreshLeaderboard);
+});
+
+function refreshLeaderboard() {
+  if (document.visibilityState === "visible") loadLeaderboard().catch(() => {});
+}
 
 function named() {
   if (name.value.trim()) return true;
