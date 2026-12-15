@@ -14,6 +14,7 @@ DETECTOR_URL = f"https://media.githubusercontent.com/media/opencv/opencv_zoo/mai
 RECOGNIZER_FILE = "w600k_r50.onnx"
 RECOGNIZER_ARCHIVE = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
 DETECT_SIZES = (1280, 640)
+DETECT_MARGIN = 0.1
 DETECT_RETRIES = [(0.25, 640), (0.5, 480), (0.25, 960)]
 FACE_VIEWS = [(0, 1.0), (-5, 1.0), (5, 1.0), (0, 0.94), (0, 1.06)]
 HEAD_SIZES = (1.2,)
@@ -65,7 +66,8 @@ class FaceEngine:
             _, faces = self.detector.detect(img)
         if faces is None or len(faces) == 0:
             return None
-        return max(faces, key=lambda f: f[2] * f[3])
+        best = faces[:, 14].max()
+        return max((f for f in faces if f[14] >= best - DETECT_MARGIN), key=lambda f: f[2] * f[3])
 
     def find_scaled(self, img, pad, size):
         h, w = img.shape[:2]
